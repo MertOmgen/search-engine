@@ -54,6 +54,8 @@ public sealed class DashboardEndpointTests
         html.Should().Contain("En Alakalı");
         html.Should().Contain("En Popüler");
         html.Should().Contain("Sayfa 1 / 2");
+        html.Should().Contain(">90.6<");
+        html.Should().NotContain("90.5675");
         html.Should().NotContain("Provider");
         html.Should().NotContain("Published");
         CountOccurrences(html, "class=\"course-card\"").Should().Be(3);
@@ -65,7 +67,7 @@ public sealed class DashboardEndpointTests
         {
             var provider = await dbContext.Providers.SingleAsync(provider => provider.Code == "json-provider");
 
-            dbContext.Contents.Add(CreateContent(provider.Id, "video-1", "Kubernetes Fundamentals", 90m, new ContentMetrics(10_000, 500, 0, 0), ["devops", "kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-1", "Kubernetes Fundamentals", 90.5675m, new ContentMetrics(10_000, 500, 0, 0), ["devops", "kubernetes"]));
             dbContext.Contents.Add(CreateContent(provider.Id, "video-2", "Advanced Kubernetes", 80m, new ContentMetrics(8_000, 400, 0, 0), ["devops, kubernetes"]));
             dbContext.Contents.Add(CreateContent(provider.Id, "video-3", "Docker for Teams", 70m, new ContentMetrics(7_000, 300, 0, 0), ["containers", "devops", "kubernetes"]));
             dbContext.Contents.Add(CreateContent(provider.Id, "video-4", "Go APIs", 60m, new ContentMetrics(6_000, 200, 0, 0), ["programming", "api", "kubernetes"]));

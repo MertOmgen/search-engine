@@ -408,7 +408,7 @@
                                 </div>
                                 <div class="meta-row">
                                     <span class="meta-label">Skor</span>
-                                    <span class="meta-value score">@item.FinalScore.ToString("0.####")</span>
+                                    <span class="meta-value score">@item.FinalScore.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)</span>
                                 </div>
                             </div>
                         </article>
