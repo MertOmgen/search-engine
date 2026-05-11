@@ -16,7 +16,7 @@ public sealed class DashboardEndpointTests
     }
 
     [Fact]
-    public async Task Dashboard_ShouldRenderTurkishGridWithFiltersAndFiveRowsPerPage()
+    public async Task Dashboard_ShouldRenderUdemyStyleSearchLandingWithPopularTags()
     {
         await _factory.ResetDatabaseAsync();
         await SeedDashboardContentAsync();
@@ -26,20 +26,39 @@ public sealed class DashboardEndpointTests
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var html = await response.Content.ReadAsStringAsync();
-        html.Should().Contain("İçerik Arama Paneli");
-        html.Should().Contain("Anahtar Kelime");
+        html.Should().Contain("Ne öğrenmek istersiniz?");
+        html.Should().Contain("Popüler");
+        html.Should().Contain("Popüler kategoriler");
+        html.Should().Contain("devops");
+        html.Should().Contain("kubernetes");
+        html.Should().Contain("#2dc44d");
+        html.Should().Contain("#a7e0c0");
+        html.Should().NotContain("course-card");
+    }
+
+    [Fact]
+    public async Task Dashboard_ShouldRenderSearchResultsCardsRelatedSearchesAndThreeItemsPerPage()
+    {
+        await _factory.ResetDatabaseAsync();
+        await SeedDashboardContentAsync();
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/dashboard?Query=kubernetes&SortBy=relevance&PageNumber=1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var html = await response.Content.ReadAsStringAsync();
         html.Should().Contain("Başlık");
         html.Should().Contain("İçerik Türü");
         html.Should().Contain("Skor");
-        html.Should().Contain("#2dc44d");
-        html.Should().Contain("#a7e0c0");
-        html.Should().Contain(".content-row:nth-child(even)");
-        html.Should().NotContain("radial-gradient");
-        html.Should().Contain("grid-filter");
-        html.Should().NotContain(">Provider<");
-        html.Should().NotContain(">Published<");
-        html.Should().NotContain(">Search<");
-        CountOccurrences(html, "<tr class=\"content-row\">").Should().Be(5);
+        html.Should().Contain("Related searches");
+        html.Should().Contain("En Alakalı");
+        html.Should().Contain("En Popüler");
+        html.Should().Contain("Sayfa 1 / 2");
+        html.Should().Contain(">90.6<");
+        html.Should().NotContain("90.5675");
+        html.Should().NotContain("Provider");
+        html.Should().NotContain("Published");
+        CountOccurrences(html, "class=\"course-card\"").Should().Be(3);
     }
 
     private async Task SeedDashboardContentAsync()
@@ -48,22 +67,30 @@ public sealed class DashboardEndpointTests
         {
             var provider = await dbContext.Providers.SingleAsync(provider => provider.Code == "json-provider");
 
-            for (var index = 1; index <= 6; index++)
-            {
-                dbContext.Contents.Add(new Content(
-                    provider.Id,
-                    $"video-{index}",
-                    $"Video {index}",
-                    $"Video {index} description",
-                    ContentType.Video,
-                    new DateTimeOffset(2026, 5, index, 0, 0, 0, TimeSpan.Zero),
-                    new ContentMetrics(1_000 + index, 50, 0, 0),
-                    new ContentScore(index, 0, 0, index, DateTimeOffset.UtcNow),
-                    "{\"id\":\"video-" + index + "\"}"));
-            }
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-1", "Kubernetes Fundamentals", 90.5675m, new ContentMetrics(10_000, 500, 0, 0), ["devops", "kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-2", "Advanced Kubernetes", 80m, new ContentMetrics(8_000, 400, 0, 0), ["devops, kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-3", "Docker for Teams", 70m, new ContentMetrics(7_000, 300, 0, 0), ["containers", "devops", "kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-4", "Go APIs", 60m, new ContentMetrics(6_000, 200, 0, 0), ["programming", "api", "kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-5", "Testing Kubernetes", 50m, new ContentMetrics(5_000, 100, 0, 0), ["testing", "kubernetes"]));
+            dbContext.Contents.Add(CreateContent(provider.Id, "video-6", "Architecture Notes", 40m, new ContentMetrics(4_000, 90, 0, 0), ["architecture", "programming", "kubernetes"]));
 
             await dbContext.SaveChangesAsync();
         });
+    }
+
+    private static Content CreateContent(Guid providerId, string externalId, string title, decimal finalScore, ContentMetrics metrics, IEnumerable<string> tags)
+    {
+        return new Content(
+            providerId,
+            externalId,
+            title,
+            $"{title} description",
+            ContentType.Video,
+            new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
+            metrics,
+            new ContentScore(finalScore, 0, 0, finalScore, DateTimeOffset.UtcNow),
+            "{\"id\":\"" + externalId + "\"}",
+            tags);
     }
 
     private static int CountOccurrences(string value, string token)

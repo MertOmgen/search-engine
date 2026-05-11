@@ -71,6 +71,62 @@ public sealed class ContentSearchServiceTests
     }
 
     [Fact]
+    public async Task SearchAsync_ShouldSortRelevanceByKeywordMatchesBeforePopularityAndFinalScore()
+    {
+        await using var dbContext = CreateDbContext();
+        var provider = new Provider("JSON Provider", "json-provider", "https://provider.test");
+        dbContext.Providers.Add(provider);
+        dbContext.Contents.Add(CreateContent(
+            provider.Id,
+            "title-and-tag",
+            "Docker Kubernetes Guide",
+            ContentType.Video,
+            10m,
+            ["devops", "kubernetes"],
+            new ContentMetrics(100, 5, 0, 0)));
+        dbContext.Contents.Add(CreateContent(
+            provider.Id,
+            "tag-only-popular",
+            "Container Operations",
+            ContentType.Video,
+            80m,
+            ["kubernetes"],
+            new ContentMetrics(50_000, 2_000, 0, 0)));
+        dbContext.Contents.Add(CreateContent(
+            provider.Id,
+            "title-only",
+            "Kubernetes Basics",
+            ContentType.Video,
+            30m,
+            ["containers"],
+            new ContentMetrics(500, 20, 0, 0)));
+        await dbContext.SaveChangesAsync();
+        var service = CreateService(dbContext);
+
+        var result = await service.SearchAsync(new SearchContentsRequest("kubernetes", null, "relevance", "desc", 1, 10), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Select(item => item.ExternalId).Should().Equal("title-and-tag", "tag-only-popular", "title-only");
+    }
+
+    [Fact]
+    public async Task SearchAsync_ShouldSortPopularityByProviderInteractionSignals()
+    {
+        await using var dbContext = CreateDbContext();
+        var provider = new Provider("JSON Provider", "json-provider", "https://provider.test");
+        dbContext.Providers.Add(provider);
+        dbContext.Contents.Add(CreateContent(provider.Id, "low", "Low Kubernetes", ContentType.Video, 90m, ["kubernetes"], new ContentMetrics(100, 5, 0, 0)));
+        dbContext.Contents.Add(CreateContent(provider.Id, "high", "High Kubernetes", ContentType.Video, 10m, ["kubernetes"], new ContentMetrics(10_000, 500, 0, 0)));
+        await dbContext.SaveChangesAsync();
+        var service = CreateService(dbContext);
+
+        var result = await service.SearchAsync(new SearchContentsRequest("kubernetes", null, "popularity", "desc", 1, 10), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Select(item => item.ExternalId).Should().Equal("high", "low");
+    }
+
+    [Fact]
     public async Task SearchAsync_ShouldReturnValidationFailureForInvalidRequest()
     {
         await using var dbContext = CreateDbContext();
@@ -96,7 +152,8 @@ public sealed class ContentSearchServiceTests
         string title,
         ContentType contentType,
         decimal finalScore,
-        IEnumerable<string>? tags = null)
+        IEnumerable<string>? tags = null,
+        ContentMetrics? metrics = null)
     {
         return new Content(
             providerId,
@@ -105,7 +162,7 @@ public sealed class ContentSearchServiceTests
             $"{title} description",
             contentType,
             new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
-            contentType == ContentType.Video ? new ContentMetrics(1_000, 50, 0, 0) : new ContentMetrics(0, 0, 5, 25),
+            metrics ?? (contentType == ContentType.Video ? new ContentMetrics(1_000, 50, 0, 0) : new ContentMetrics(0, 0, 5, 25)),
             new ContentScore(finalScore, 0, 0, finalScore, DateTimeOffset.UtcNow),
             "{\"id\":\"" + externalId + "\"}",
             tags);

@@ -17,7 +17,7 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 
 ## Mimari
 
-Çözüm Clean Architecture / Hexagonal Architecture çizgisinde modüler monolith olarak ayrıldı:
+Solution Clean Architecture / Hexagonal Architecture çizgisinde modüler monolith olarak ayrıldı:
 
 - `src/SearchEngine.Domain`: Entity, value object, enum, Result Pattern, scoring strategy.
 - `src/SearchEngine.Application`: Use-case kontratları, DTO'lar, request modelleri, validation.
