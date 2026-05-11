@@ -29,6 +29,7 @@ public sealed class ProviderSyncService : IProviderSyncService
     public async Task<Result<ProviderSyncSummaryDto>> SyncAsync(CancellationToken cancellationToken)
     {
         var providers = await _dbContext.Providers
+            .AsNoTracking()
             .Where(provider => provider.IsActive)
             .ToListAsync(cancellationToken);
 
