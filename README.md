@@ -24,7 +24,7 @@ Solution Clean Architecture / Hexagonal Architecture çizgisinde modüler monoli
 - `src/SearchEngine.Domain`: Entity, value object, enum, Result Pattern, scoring strategy.
 - `src/SearchEngine.Application`: Use-case kontratları, DTO'lar, request modelleri, validation.
 - `src/SearchEngine.Infrastructure`: EF Core, PostgreSQL mapping, provider adapter'ları, cache ve AI implementasyonları.
-- `src/SearchEngine.Api`: Controller'lar, ProblemDetails mapping, DI composition, Swagger, health check, dashboard.
+- `src/SearchEngine.Api`: Controller'lar, ProblemDetails mapping, DI composition, Swagger XML comments, PostgreSQL health check, dashboard.
 - `tests/SearchEngine.UnitTests`: Deterministic domain/application testleri.
 - `tests/SearchEngine.IntegrationTests`: Servis ve API seviyesinde PostgreSQL/Testcontainers testleri.
 
@@ -113,7 +113,7 @@ API'yi çalıştırma:
 dotnet run --project src/SearchEngine.Api/SearchEngine.Api.csproj
 ```
 
-Varsayılan URL'ler `launchSettings.json` içinde tanımlıdır. Development ortamında Swagger erişilebilir:
+Varsayılan URL'ler `launchSettings.json` içinde tanımlıdır. `http` launch profile kullanılırsa 5065 portu doğrudan çalışır; `https` profile kullanılırsa `http://localhost:5065` istekleri `https://localhost:7220` adresine yönlendirilir. Development ortamında Swagger erişilebilir:
 
 ```text
 http://localhost:5065/swagger
@@ -164,6 +164,8 @@ $env:Providers__Xml__RequestsPerMinute="60"
 
 JSON `tags` ve XML `categories/category` değerleri `Content.Tags` alanına normalize edilir. Arama, başlık ve açıklamaya ek olarak bu tag/category değerleri üzerinde de çalışır. Provider tarihleri UTC olarak normalize edilir.
 
+Provider sync başarıyla persist edildikten sonra search cache invalidation çalışır; böylece yeni provider verileri sonraki aramalarda eski cache sonucuna takılmaz.
+
 ## API Örnekleri
 
 Provider sync tetikleme:
@@ -184,6 +186,12 @@ Article ve tag/category üzerinden arama:
 curl "http://localhost:5065/api/contents/search?q=architecture&type=article&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10"
 ```
 
+PDF'teki `metin` içerik türü API'de hem `article` hem de `text` alias'ı ile filtrelenebilir:
+
+```powershell
+curl "http://localhost:5065/api/contents/search?q=architecture&type=text&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10"
+```
+
 Content detayını getirme:
 
 ```powershell
@@ -201,6 +209,14 @@ Dashboard:
 ```text
 http://localhost:5065/dashboard
 ```
+
+Health check:
+
+```text
+http://localhost:5065/health
+```
+
+`/health` uygulama ile birlikte PostgreSQL bağlantısını da kontrol eder. Swagger ekranı XML documentation dosyasını dahil eder; controller summary'leri OpenAPI çıktısında görünür.
 
 ## AI Entegrasyonu
 

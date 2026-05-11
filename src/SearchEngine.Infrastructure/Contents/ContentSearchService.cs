@@ -1,6 +1,5 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using SearchEngine.Application.Contents;
 using SearchEngine.Domain.Common;
 using SearchEngine.Domain.Contents;
@@ -15,12 +14,12 @@ namespace SearchEngine.Infrastructure.Contents;
 public sealed class ContentSearchService : IContentSearchService
 {
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(2);
-    private readonly IMemoryCache _cache;
+    private readonly ISearchResultCache _cache;
     private readonly SearchEngineDbContext _dbContext;
     private readonly IValidator<SearchContentsRequest> _validator;
 
     /// <summary>Creates a content search service.</summary>
-    public ContentSearchService(SearchEngineDbContext dbContext, IMemoryCache cache, IValidator<SearchContentsRequest> validator)
+    public ContentSearchService(SearchEngineDbContext dbContext, ISearchResultCache cache, IValidator<SearchContentsRequest> validator)
     {
         _dbContext = dbContext;
         _cache = cache;
@@ -67,7 +66,7 @@ public sealed class ContentSearchService : IContentSearchService
         query = request.Type?.Trim().ToLowerInvariant() switch
         {
             "video" => query.Where(row => row.Content.ContentType == ContentType.Video),
-            "article" => query.Where(row => row.Content.ContentType == ContentType.Article),
+            "article" or "text" => query.Where(row => row.Content.ContentType == ContentType.Article),
             _ => query
         };
 
