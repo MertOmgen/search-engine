@@ -4,6 +4,7 @@ using Microsoft.Extensions.Caching.Memory;
 using SearchEngine.Application.Contents;
 using SearchEngine.Domain.Contents;
 using SearchEngine.Domain.Providers;
+using SearchEngine.Infrastructure.Caching;
 using SearchEngine.Infrastructure.Contents;
 using SearchEngine.Infrastructure.Persistence;
 
@@ -142,7 +143,7 @@ public sealed class ContentSearchServiceTests
     {
         return new ContentSearchService(
             dbContext,
-            new MemoryCache(new MemoryCacheOptions()),
+            new MemorySearchResultCache(new MemoryCache(new MemoryCacheOptions())),
             new SearchContentsRequestValidator());
     }
 

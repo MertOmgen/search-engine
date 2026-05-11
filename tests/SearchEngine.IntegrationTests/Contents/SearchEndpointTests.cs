@@ -53,6 +53,23 @@ public sealed class SearchEndpointTests
     }
 
     [Fact]
+    public async Task Search_ShouldTreatTextTypeAsArticleAlias()
+    {
+        await _factory.ResetDatabaseAsync();
+        await SeedSearchContentAsync();
+        using var client = _factory.CreateClient();
+
+        var response = await client.GetAsync("/api/contents/search?q=travel&type=text&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<SearchContentDto>>();
+        result.Should().NotBeNull();
+        result!.TotalCount.Should().Be(1);
+        result.Items.Single().ExternalId.Should().Be("article-1");
+        result.Items.Single().ContentType.Should().Be("article");
+    }
+
+    [Fact]
     public async Task Search_ShouldReturnProblemDetailsForInvalidPage()
     {
         await _factory.ResetDatabaseAsync();

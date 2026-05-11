@@ -4,6 +4,7 @@ using SearchEngine.Domain.Common;
 using SearchEngine.Domain.Contents;
 using SearchEngine.Domain.Providers;
 using SearchEngine.Domain.Scoring;
+using SearchEngine.Infrastructure.Caching;
 using SearchEngine.Infrastructure.Persistence;
 
 namespace SearchEngine.Infrastructure.Providers;
@@ -15,14 +16,20 @@ public sealed class ProviderSyncService : IProviderSyncService
 {
     private readonly IReadOnlyDictionary<string, IContentProviderClient> _clients;
     private readonly SearchEngineDbContext _dbContext;
+    private readonly ISearchResultCache _searchResultCache;
     private readonly ContentScoringService _scoringService;
 
     /// <summary>Creates a provider synchronization service.</summary>
-    public ProviderSyncService(SearchEngineDbContext dbContext, IEnumerable<IContentProviderClient> clients, ContentScoringService scoringService)
+    public ProviderSyncService(
+        SearchEngineDbContext dbContext,
+        IEnumerable<IContentProviderClient> clients,
+        ContentScoringService scoringService,
+        ISearchResultCache searchResultCache)
     {
         _dbContext = dbContext;
         _clients = clients.ToDictionary(client => client.ProviderCode, StringComparer.OrdinalIgnoreCase);
         _scoringService = scoringService;
+        _searchResultCache = searchResultCache;
     }
 
     /// <inheritdoc />
@@ -85,6 +92,7 @@ public sealed class ProviderSyncService : IProviderSyncService
         try
         {
             await _dbContext.SaveChangesAsync(cancellationToken);
+            _searchResultCache.Invalidate();
         }
         catch (DbUpdateException exception)
         {
