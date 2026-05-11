@@ -7,7 +7,6 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using SearchEngine.Application.Providers;
 using SearchEngine.Domain.Common;
 using SearchEngine.Domain.Contents;
-using SearchEngine.Domain.Providers;
 using SearchEngine.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 
@@ -37,12 +36,6 @@ public sealed class SearchEngineApiFactory : WebApplicationFactory<Program>, IAs
         {
             await dbContext.Database.EnsureDeletedAsync();
             await dbContext.Database.EnsureCreatedAsync();
-
-            dbContext.Providers.AddRange(
-                new Provider("JSON Provider", "json-provider", "https://json-provider.test"),
-                new Provider("XML Provider", "xml-provider", "https://xml-provider.test"));
-
-            await dbContext.SaveChangesAsync();
         });
     }
 
