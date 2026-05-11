@@ -1,0 +1,18 @@
+# Local planning artifacts
+docs/
+graphify-out/
+*.pdf
+
+# .NET build outputs
+bin/
+obj/
+
+# User-specific IDE files
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Local configuration and secrets
+appsettings.Development.json
+*.env
