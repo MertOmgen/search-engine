@@ -1,0 +1,241 @@
+@page "/dashboard"
+@model SearchEngine.Api.Pages.Dashboard.IndexModel
+@{
+    ViewData["Title"] = "Content Search Dashboard";
+    var totalPages = (int)Math.Ceiling(Model.Results.TotalCount / (double)Model.Results.PageSize);
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"]</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: "Segoe UI", Arial, sans-serif;
+            --border: #d8dee8;
+            --text: #172033;
+            --muted: #667085;
+            --surface: #ffffff;
+            --band: #f5f7fb;
+            --accent: #0f766e;
+        }
+
+        body {
+            margin: 0;
+            background: var(--band);
+            color: var(--text);
+        }
+
+        main {
+            max-width: 1180px;
+            margin: 0 auto;
+            padding: 28px 20px 40px;
+        }
+
+        h1 {
+            margin: 0 0 18px;
+            font-size: 24px;
+            font-weight: 650;
+        }
+
+        form {
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) 160px 180px 120px auto;
+            gap: 10px;
+            align-items: end;
+            margin-bottom: 18px;
+        }
+
+        label {
+            display: grid;
+            gap: 5px;
+            color: var(--muted);
+            font-size: 13px;
+        }
+
+        input, select, button {
+            min-height: 38px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: var(--surface);
+            color: var(--text);
+            font: inherit;
+        }
+
+        input, select {
+            padding: 0 10px;
+        }
+
+        button {
+            padding: 0 14px;
+            background: var(--accent);
+            border-color: var(--accent);
+            color: #fff;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            background: var(--surface);
+            border: 1px solid var(--border);
+        }
+
+        th, td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        td {
+            font-size: 14px;
+        }
+
+        .score {
+            font-variant-numeric: tabular-nums;
+            font-weight: 650;
+        }
+
+        .empty, .error {
+            padding: 18px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--muted);
+        }
+
+        .error {
+            border-color: #f3b8b8;
+            color: #9f1239;
+        }
+
+        .pager {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-top: 14px;
+            color: var(--muted);
+            font-size: 14px;
+        }
+
+        .pager a {
+            color: var(--accent);
+            text-decoration: none;
+            font-weight: 650;
+        }
+
+        @@media (max-width: 820px) {
+            form {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            button {
+                grid-column: span 2;
+            }
+
+            table {
+                display: block;
+                overflow-x: auto;
+            }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Content Search Dashboard</h1>
+
+    <form method="get">
+        <label>
+            Keyword
+            <input name="Query" value="@Model.Query" />
+        </label>
+        <label>
+            Type
+            <select name="Type">
+                <option value="">All</option>
+                <option value="video" selected="@(Model.Type == "video")">Video</option>
+                <option value="text" selected="@(Model.Type == "text")">Text</option>
+            </select>
+        </label>
+        <label>
+            Sort
+            <select name="SortBy">
+                <option value="finalScore" selected="@(Model.SortBy == "finalScore")">Final score</option>
+                <option value="popularity" selected="@(Model.SortBy == "popularity")">Popularity</option>
+                <option value="relevance" selected="@(Model.SortBy == "relevance")">Relevance</option>
+                <option value="publishedAt" selected="@(Model.SortBy == "publishedAt")">Published date</option>
+            </select>
+        </label>
+        <label>
+            Direction
+            <select name="SortDirection">
+                <option value="desc" selected="@(Model.SortDirection == "desc")">Desc</option>
+                <option value="asc" selected="@(Model.SortDirection == "asc")">Asc</option>
+            </select>
+        </label>
+        <input type="hidden" name="PageNumber" value="1" />
+        <button type="submit">Search</button>
+    </form>
+
+    @if (Model.ErrorMessage is not null)
+    {
+        <div class="error">@Model.ErrorMessage</div>
+    }
+    else if (!Model.Results.Items.Any())
+    {
+        <div class="empty">No content found.</div>
+    }
+    else
+    {
+        <table>
+            <thead>
+            <tr>
+                <th>Title</th>
+                <th>Provider</th>
+                <th>Type</th>
+                <th>Score</th>
+                <th>Published</th>
+            </tr>
+            </thead>
+            <tbody>
+            @foreach (var item in Model.Results.Items)
+            {
+                <tr>
+                    <td>@item.Title</td>
+                    <td>@item.ProviderCode</td>
+                    <td>@item.ContentType</td>
+                    <td class="score">@item.FinalScore.ToString("0.####")</td>
+                    <td>@item.PublishedAt.ToString("yyyy-MM-dd")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+
+        <div class="pager">
+            <span>Page @Model.Results.Page of @Math.Max(totalPages, 1) · @Model.Results.TotalCount results</span>
+            <span>
+                @if (Model.Results.Page > 1)
+                {
+                    <a href="?Query=@Model.Query&Type=@Model.Type&SortBy=@Model.SortBy&SortDirection=@Model.SortDirection&PageNumber=@(Model.Results.Page - 1)">Previous</a>
+                }
+                @if (Model.Results.Page < totalPages)
+                {
+                    <a href="?Query=@Model.Query&Type=@Model.Type&SortBy=@Model.SortBy&SortDirection=@Model.SortDirection&PageNumber=@(Model.Results.Page + 1)">Next</a>
+                }
+            </span>
+        </div>
+    }
+</main>
+</body>
+</html>
