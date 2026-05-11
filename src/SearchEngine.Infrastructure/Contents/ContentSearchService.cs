@@ -53,9 +53,11 @@ public sealed class ContentSearchService : IContentSearchService
                         ProviderCode = provider.Code
                     };
 
-        if (!string.IsNullOrWhiteSpace(request.Query))
+        var normalizedKeyword = request.Query?.Trim().ToLowerInvariant();
+        var keywordTokens = Tokenize(normalizedKeyword);
+        if (!string.IsNullOrWhiteSpace(normalizedKeyword))
         {
-            var normalizedKeyword = request.Query.Trim().ToLowerInvariant();
+            // Keep the database predicate provider-translatable; detailed token scoring happens in memory below.
             query = query.Where(row =>
                 row.Content.Title.ToLower().Contains(normalizedKeyword) ||
                 row.Content.Description.ToLower().Contains(normalizedKeyword) ||
@@ -70,37 +72,108 @@ public sealed class ContentSearchService : IContentSearchService
         };
 
         var descending = request.SortDirection.Equals("desc", StringComparison.OrdinalIgnoreCase);
+        var useRelevanceSort = request.SortBy.Equals("relevance", StringComparison.OrdinalIgnoreCase) && keywordTokens.Count > 0;
         query = (request.SortBy.Trim().ToLowerInvariant(), descending) switch
         {
             ("popularity", true) => query.OrderByDescending(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions + row.Content.Metrics.Comments),
             ("popularity", false) => query.OrderBy(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions + row.Content.Metrics.Comments),
             ("publishedat", true) => query.OrderByDescending(row => row.Content.PublishedAt),
             ("publishedat", false) => query.OrderBy(row => row.Content.PublishedAt),
-            ("finalscore" or "relevance", false) => query.OrderBy(row => row.Content.Score.FinalScore),
+            ("relevance", _) when useRelevanceSort => query,
+            ("finalscore", false) => query.OrderBy(row => row.Content.Score.FinalScore),
             _ => query.OrderByDescending(row => row.Content.Score.FinalScore)
         };
 
         var totalCount = await query.CountAsync(cancellationToken);
-        var rows = await query
-            .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .ToListAsync(cancellationToken);
+        List<SearchContentDto> items;
+        if (useRelevanceSort)
+        {
+            var relevanceRows = await query.ToListAsync(cancellationToken);
+            var rows = (descending
+                    ? relevanceRows.OrderByDescending(row => CalculateRelevanceScore(row.Content, normalizedKeyword!, keywordTokens))
+                    : relevanceRows.OrderBy(row => CalculateRelevanceScore(row.Content, normalizedKeyword!, keywordTokens)))
+                .ThenByDescending(row => CalculatePopularityScore(row.Content.Metrics))
+                .ThenByDescending(row => row.Content.Score.FinalScore)
+                .ThenByDescending(row => row.Content.PublishedAt)
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .ToList();
 
-        var items = rows
-            .Select(row => new SearchContentDto(
-                row.Content.Id,
-                row.ProviderCode,
-                row.Content.ExternalId,
-                row.Content.Title,
-                row.Content.ContentType.ToString().ToLowerInvariant(),
-                row.Content.Score.FinalScore,
-                row.Content.PublishedAt,
-                row.Content.Tags))
-            .ToList();
+            items = rows
+                .Select(row => new SearchContentDto(
+                    row.Content.Id,
+                    row.ProviderCode,
+                    row.Content.ExternalId,
+                    row.Content.Title,
+                    row.Content.ContentType.ToString().ToLowerInvariant(),
+                    row.Content.Score.FinalScore,
+                    row.Content.PublishedAt,
+                    row.Content.Tags))
+                .ToList();
+        }
+        else
+        {
+            var rows = await query
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
+                .ToListAsync(cancellationToken);
+
+            items = rows
+                .Select(row => new SearchContentDto(
+                    row.Content.Id,
+                    row.ProviderCode,
+                    row.Content.ExternalId,
+                    row.Content.Title,
+                    row.Content.ContentType.ToString().ToLowerInvariant(),
+                    row.Content.Score.FinalScore,
+                    row.Content.PublishedAt,
+                    row.Content.Tags))
+                .ToList();
+        }
 
         var result = new PagedResult<SearchContentDto>(items, request.Page, request.PageSize, totalCount);
         _cache.Set(cacheKey, result, CacheDuration);
 
         return Result.Success(result);
     }
+
+    private static long CalculatePopularityScore(ContentMetrics metrics)
+    {
+        return metrics.Views + metrics.Likes + metrics.Reactions + metrics.Comments;
+    }
+
+    private static int CalculateRelevanceScore(Content content, string normalizedKeyword, IReadOnlyList<string> keywordTokens)
+    {
+        var title = content.Title.ToLowerInvariant();
+        var normalizedTags = SplitTags(content.Tags)
+            .Select(tag => tag.ToLowerInvariant())
+            .ToArray();
+
+        // Tag/category matches represent explicit classification, so they outrank a title-only hit.
+        var exactTitlePhraseMatch = title.Contains(normalizedKeyword) ? 80 : 0;
+        var titleTokenMatches = keywordTokens.Count(token => title.Contains(token)) * 20;
+        var exactTagMatches = keywordTokens.Sum(token => normalizedTags.Count(tag => tag.Equals(token, StringComparison.Ordinal))) * 140;
+        var tagContainsMatches = keywordTokens.Sum(token => normalizedTags.Count(tag => tag.Contains(token, StringComparison.Ordinal) && !tag.Equals(token, StringComparison.Ordinal))) * 70;
+        var titleContainsQuery = title.Contains(normalizedKeyword) ? 20 : 0;
+
+        return exactTitlePhraseMatch + titleTokenMatches + exactTagMatches + tagContainsMatches + titleContainsQuery;
+    }
+
+    private static IReadOnlyList<string> SplitTags(IEnumerable<string> tags)
+    {
+        return tags
+            .SelectMany(tag => tag.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    private static IReadOnlyList<string> Tokenize(string? value)
+    {
+        return value?
+            .Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray() ?? [];
+    }
+
 }

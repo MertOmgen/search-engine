@@ -2,11 +2,16 @@
 @model SearchEngine.Api.Pages.Dashboard.IndexModel
 @{
     ViewData["Title"] = "İçerik Arama Paneli";
-    var totalPages = (int)Math.Ceiling(Model.Results.TotalCount / (double)Model.Results.PageSize);
-    var encodedQuery = Uri.EscapeDataString(Model.Query ?? string.Empty);
-    var encodedType = Uri.EscapeDataString(Model.Type ?? string.Empty);
-    var encodedSortBy = Uri.EscapeDataString(Model.SortBy);
-    var encodedSortDirection = Uri.EscapeDataString(Model.SortDirection);
+    var totalPages = Math.Max((int)Math.Ceiling(Model.Results.TotalCount / (double)Model.Results.PageSize), 1);
+    var activeType = Model.Type?.Trim().ToLowerInvariant() ?? string.Empty;
+    var activeSort = Model.SortBy.Trim().ToLowerInvariant();
+}
+
+@functions {
+    private string BuildUrl(string? query, string? type, string sortBy, int pageNumber)
+    {
+        return $"?Query={Uri.EscapeDataString(query ?? string.Empty)}&Type={Uri.EscapeDataString(type ?? string.Empty)}&SortBy={Uri.EscapeDataString(sortBy)}&SortDirection=desc&PageNumber={pageNumber}";
+    }
 }
 
 <!DOCTYPE html>
@@ -19,185 +24,341 @@
         :root {
             color-scheme: light;
             font-family: "Segoe UI", Arial, sans-serif;
-            --border: #c9d7cf;
-            --text: #172033;
-            --muted: #365342;
+            --accent: #2dc44d;
+            --accent-dark: #16872f;
+            --accent-soft: #a7e0c0;
             --surface: #ffffff;
-            --band: #eef8f1;
-            --filter: #2dc44d;
-            --filter-dark: #188b33;
-            --zebra: #a7e0c0;
+            --surface-soft: #eef8f2;
+            --border: #c8dcd0;
+            --text: #121a2c;
+            --muted: #4d6557;
         }
 
         body {
             margin: 0;
-            background: var(--band);
+            background: var(--surface-soft);
             color: var(--text);
         }
 
         main {
-            max-width: 1080px;
+            max-width: 1220px;
             margin: 0 auto;
-            padding: 28px 20px 40px;
+            padding: 28px 20px 42px;
         }
 
         h1 {
             margin: 0 0 18px;
-            font-size: 24px;
-            font-weight: 650;
+            font-size: 26px;
+            font-weight: 700;
         }
 
-        .grid-shell {
-            overflow: hidden;
+        .search-panel {
             border: 1px solid var(--border);
             background: var(--surface);
         }
 
         .filter-form {
             display: grid;
-            grid-template-columns: minmax(220px, 1fr) 160px 180px 120px;
-            gap: 10px;
+            grid-template-columns: minmax(280px, 1fr) 170px 170px;
+            gap: 12px;
             align-items: end;
-            padding: 14px;
-            background: var(--filter);
-            border-bottom: 1px solid var(--filter-dark);
+            padding: 16px;
+            background: var(--accent);
+            border-bottom: 1px solid var(--accent-dark);
         }
 
         label {
             display: grid;
-            gap: 5px;
-            color: #083512;
-            font-size: 13px;
-            font-weight: 650;
-        }
-
-        input, select {
-            min-height: 38px;
-            border: 1px solid var(--filter-dark);
-            border-radius: 6px;
-            background: var(--surface);
-            color: var(--text);
-            font: inherit;
-            padding: 0 10px;
-        }
-
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            background: var(--surface);
-        }
-
-        th, td {
-            padding: 12px 14px;
-            border-bottom: 1px solid var(--border);
-            text-align: left;
-            vertical-align: top;
-        }
-
-        th {
-            background: var(--filter);
-            color: #083512;
+            gap: 6px;
+            color: #073512;
             font-size: 13px;
             font-weight: 700;
         }
 
-        td {
+        .search-field {
+            position: relative;
+        }
+
+        input, select {
+            width: 100%;
+            min-height: 42px;
+            box-sizing: border-box;
+            border: 1px solid var(--accent-dark);
+            border-radius: 999px;
+            background: var(--surface);
+            color: var(--text);
+            font: inherit;
+            padding: 0 14px;
+        }
+
+        input {
+            padding-left: 40px;
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 15px;
+            bottom: 12px;
+            width: 16px;
+            height: 16px;
+            color: var(--muted);
+            pointer-events: none;
+        }
+
+        .popular-listbox {
+            position: absolute;
+            z-index: 10;
+            top: calc(100% + 8px);
+            left: 0;
+            right: 0;
+            display: none;
+            padding: 12px;
+            border: 1px solid var(--border);
+            background: var(--surface);
+            box-shadow: 0 12px 28px rgba(18, 26, 44, 0.14);
+        }
+
+        .search-field:focus-within .popular-listbox,
+        .popular-listbox:hover {
+            display: block;
+        }
+
+        .listbox-title {
+            margin: 0 0 8px;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .chip-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            min-height: 32px;
+            padding: 0 13px;
+            border: 1px solid var(--accent-dark);
+            border-radius: 999px;
+            background: var(--surface);
+            color: #073512;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .chip:hover {
+            background: var(--accent-soft);
+        }
+
+        .landing {
+            display: grid;
+            gap: 16px;
+            padding: 28px 16px 32px;
+            background: linear-gradient(180deg, var(--surface), var(--surface-soft));
+        }
+
+        .landing-title {
+            margin: 0;
+            font-size: 22px;
+            font-weight: 750;
+        }
+
+        .landing-copy {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.5;
+        }
+
+        .results-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            padding: 18px 16px 8px;
+        }
+
+        .results-header h2 {
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .result-count {
+            color: var(--muted);
             font-size: 14px;
+            font-weight: 650;
         }
 
-        .content-row {
-            background-color: #ffffff;
+        .course-title {
+            margin: 0;
+            font-size: 18px;
+            line-height: 1.25;
         }
 
-        .content-row:nth-child(even) {
-            background-color: var(--zebra);
+        .meta-grid {
+            display: grid;
+            gap: 10px;
+            align-content: end;
+        }
+
+        .meta-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            border-top: 1px solid rgba(22, 135, 47, 0.22);
+            padding-top: 10px;
+        }
+
+        .meta-label {
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .meta-value {
+            color: var(--text);
+            font-weight: 750;
+            text-align: right;
         }
 
         .score {
             font-variant-numeric: tabular-nums;
-            font-weight: 700;
         }
 
         .empty, .error {
-            padding: 18px;
+            margin: 18px 16px;
+            padding: 16px;
             border: 1px solid var(--border);
             background: var(--surface);
             color: var(--muted);
         }
 
         .error {
-            border-color: #f3b8b8;
+            border-color: #f0a8a8;
             color: #9f1239;
+        }
+
+        .related {
+            padding: 8px 16px 22px;
+        }
+
+        .related h2 {
+            margin: 0 0 12px;
+            font-size: 18px;
         }
 
         .pager {
             display: flex;
-            justify-content: space-between;
+            justify-content: center;
             align-items: center;
             gap: 12px;
-            padding: 12px 14px;
-            background: var(--filter);
-            color: #083512;
+            padding: 16px;
+            border-top: 1px solid var(--border);
+            background: var(--surface);
+            color: #073512;
             font-size: 14px;
-            font-weight: 650;
-        }
-
-        .pager-links {
-            display: flex;
-            gap: 12px;
-        }
-
-        .pager a {
-            color: #083512;
-            text-decoration: none;
             font-weight: 750;
         }
 
-        @@media (max-width: 820px) {
-            .filter-form {
-                grid-template-columns: 1fr 1fr;
-            }
+        .pager a, .pager span {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            min-width: 32px;
+            height: 32px;
+            border-radius: 999px;
+            color: #073512;
+            text-decoration: none;
+        }
 
-            table {
-                display: block;
-                overflow-x: auto;
+        .pager a {
+            border: 1px solid var(--accent-dark);
+            background: var(--surface);
+        }
+
+        .pager .active {
+            border-bottom: 2px solid var(--accent-dark);
+            border-radius: 0;
+        }
+
+        @@media (max-width: 960px) {
+            .filter-form {
+                grid-template-columns: 1fr;
             }
         }
     </style>
+    @if (Model.HasSearchCriteria)
+    {
+        <style>
+            .course-list {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 16px;
+                padding: 12px 16px 20px;
+            }
+
+            .course-card {
+                display: grid;
+                gap: 14px;
+                min-height: 190px;
+                padding: 18px;
+                border: 1px solid var(--border);
+                background: var(--surface);
+            }
+
+            .course-card:nth-child(even) {
+                background: var(--accent-soft);
+            }
+
+            @@media (max-width: 960px) {
+                .course-list {
+                    grid-template-columns: 1fr;
+                }
+            }
+        </style>
+    }
 </head>
 <body>
 <main>
     <h1>İçerik Arama Paneli</h1>
 
-    <section class="grid-shell" aria-label="İçerik arama grid'i">
-        <form class="filter-form grid-filter" method="get" id="filterForm">
-            <label>
+    <section class="search-panel" aria-label="İçerik arama alanı">
+        <form class="filter-form" method="get" id="filterForm">
+            <label class="search-field">
                 Anahtar Kelime
-                <input name="Query" value="@Model.Query" autocomplete="off" />
+                <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path fill="currentColor" d="M9.5 4a5.5 5.5 0 0 1 4.38 8.83l4.65 4.64-1.06 1.06-4.64-4.65A5.5 5.5 0 1 1 9.5 4m0 1.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z" />
+                </svg>
+                <input name="Query" value="@Model.Query" autocomplete="off" placeholder="Ne öğrenmek istersiniz?" />
+                <div class="popular-listbox" role="listbox" aria-label="Popüler aramalar">
+                    <p class="listbox-title">Popüler</p>
+                    <div class="chip-row">
+                        @foreach (var tag in Model.PopularTags)
+                        {
+                            <a class="chip" href="@BuildUrl(tag, Model.Type, "relevance", 1)">@tag</a>
+                        }
+                    </div>
+                </div>
             </label>
             <label>
                 İçerik Türü
                 <select name="Type">
                     <option value="">Tümü</option>
-                    <option value="video" selected="@(Model.Type == "video")">Video</option>
-                    <option value="article" selected="@(Model.Type == "article")">Makale</option>
+                    <option value="video" selected="@(activeType == "video")">Video</option>
+                    <option value="article" selected="@(activeType == "article")">Makale</option>
                 </select>
             </label>
             <label>
                 Sıralama
                 <select name="SortBy">
-                    <option value="finalScore" selected="@(Model.SortBy == "finalScore")">Final Skor</option>
-                    <option value="popularity" selected="@(Model.SortBy == "popularity")">Popülerlik</option>
-                    <option value="relevance" selected="@(Model.SortBy == "relevance")">Alakalılık</option>
+                    <option value="relevance" selected="@(activeSort == "relevance")">En Alakalı</option>
+                    <option value="popularity" selected="@(activeSort == "popularity")">En Popüler</option>
                 </select>
             </label>
-            <label>
-                Yön
-                <select name="SortDirection">
-                    <option value="desc" selected="@(Model.SortDirection == "desc")">Azalan</option>
-                    <option value="asc" selected="@(Model.SortDirection == "asc")">Artan</option>
-                </select>
-            </label>
+            <input type="hidden" name="SortDirection" value="desc" />
             <input type="hidden" name="PageNumber" value="1" />
         </form>
 
@@ -205,46 +366,89 @@
         {
             <div class="error">@Model.ErrorMessage</div>
         }
+        else if (!Model.HasSearchCriteria)
+        {
+            <section class="landing" aria-label="Popüler kategoriler">
+                <div>
+                    <p class="landing-title">Popüler kategoriler</p>
+                    <p class="landing-copy">Provider içeriklerinde öne çıkan etiket ve kategorilerle hızlıca arama başlatın.</p>
+                </div>
+                <div class="chip-row">
+                    @foreach (var tag in Model.PopularTags)
+                    {
+                        <a class="chip" href="@BuildUrl(tag, Model.Type, "relevance", 1)">@tag</a>
+                    }
+                </div>
+            </section>
+        }
         else if (!Model.Results.Items.Any())
         {
             <div class="empty">İçerik bulunamadı.</div>
         }
         else
         {
-            <table>
-                <thead>
-                <tr>
-                    <th>Başlık</th>
-                    <th>İçerik Türü</th>
-                    <th>Skor</th>
-                </tr>
-                </thead>
-                <tbody>
-                @foreach (var item in Model.Results.Items)
-                {
-                    <tr class="content-row">
-                        <td>@item.Title</td>
-                        <td>@(item.ContentType == "article" ? "Makale" : "Video")</td>
-                        <td class="score">@item.FinalScore.ToString("0.####")</td>
-                    </tr>
-                }
-                </tbody>
-            </table>
-        }
+            <section aria-label="Arama sonuçları">
+                <div class="results-header">
+                    <h2>Arama sonuçları</h2>
+                    <span class="result-count">@Model.Results.TotalCount sonuç</span>
+                </div>
+                <div class="course-list">
+                    @foreach (var item in Model.Results.Items)
+                    {
+                        <article class="course-card">
+                            <h3 class="course-title">@item.Title</h3>
+                            <div class="meta-grid">
+                                <div class="meta-row">
+                                    <span class="meta-label">Başlık</span>
+                                    <span class="meta-value">@item.Title</span>
+                                </div>
+                                <div class="meta-row">
+                                    <span class="meta-label">İçerik Türü</span>
+                                    <span class="meta-value">@(item.ContentType == "article" ? "Makale" : "Video")</span>
+                                </div>
+                                <div class="meta-row">
+                                    <span class="meta-label">Skor</span>
+                                    <span class="meta-value score">@item.FinalScore.ToString("0.####")</span>
+                                </div>
+                            </div>
+                        </article>
+                    }
+                </div>
+            </section>
 
-        <div class="pager">
-            <span>Sayfa @Model.Results.Page / @Math.Max(totalPages, 1) · @Model.Results.TotalCount sonuç</span>
-            <span class="pager-links">
+            <section class="related" aria-label="İlgili aramalar">
+                <h2>Related searches</h2>
+                <div class="chip-row">
+                    @foreach (var tag in Model.RelatedSearches)
+                    {
+                        <a class="chip" href="@BuildUrl(tag, Model.Type, "relevance", 1)">@tag</a>
+                    }
+                </div>
+            </section>
+
+            <nav class="pager" aria-label="Sayfalama">
                 @if (Model.Results.Page > 1)
                 {
-                    <a href="?Query=@encodedQuery&Type=@encodedType&SortBy=@encodedSortBy&SortDirection=@encodedSortDirection&PageNumber=@(Model.Results.Page - 1)">Önceki</a>
+                    <a href="@BuildUrl(Model.Query, Model.Type, Model.SortBy, Model.Results.Page - 1)" aria-label="Önceki sayfa">‹</a>
+                }
+                <span>Sayfa @Model.Results.Page / @totalPages</span>
+                @for (var pageIndex = 1; pageIndex <= totalPages; pageIndex++)
+                {
+                    if (pageIndex == Model.Results.Page)
+                    {
+                        <span class="active">@pageIndex</span>
+                    }
+                    else
+                    {
+                        <a href="@BuildUrl(Model.Query, Model.Type, Model.SortBy, pageIndex)">@pageIndex</a>
+                    }
                 }
                 @if (Model.Results.Page < totalPages)
                 {
-                    <a href="?Query=@encodedQuery&Type=@encodedType&SortBy=@encodedSortBy&SortDirection=@encodedSortDirection&PageNumber=@(Model.Results.Page + 1)">Sonraki</a>
+                    <a href="@BuildUrl(Model.Query, Model.Type, Model.SortBy, Model.Results.Page + 1)" aria-label="Sonraki sayfa">›</a>
                 }
-            </span>
-        </div>
+            </nav>
+        }
     </section>
 </main>
 <script>
