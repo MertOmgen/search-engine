@@ -465,7 +465,7 @@
 
         keyword.addEventListener("input", () => {
             window.clearTimeout(keywordTimer);
-            keywordTimer = window.setTimeout(submitFromFirstPage, 350);
+            keywordTimer = window.setTimeout(submitFromFirstPage, 500);
         });
 
         form.querySelectorAll("select").forEach(select => {
