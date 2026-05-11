@@ -32,7 +32,8 @@ Ana model:
 
 - `Provider`: provider konfigürasyonu ve provider code.
 - `Content`: her provider item'ının normalize edilmiş kaydı.
-- `ContentMetrics`: video/text metrikleri.
+- `ContentMetrics`: video/article metrikleri; video için `views` ve `likes`, article için `reading_time`, `reactions` ve `comments`.
+- `Content.Tags`: provider `tags` veya `categories` değerlerinin normalize edilmiş listesi.
 - `ContentScore`: base, freshness, interaction ve final score.
 - `ProviderSyncRun`: provider sync audit kaydı.
 
@@ -45,10 +46,10 @@ Veritabanı kısıtları:
 ## Design Pattern Kullanımı
 
 - Adapter Pattern: `JsonProviderClient` ve `XmlProviderClient`, farklı payload formatlarını `IContentProviderClient` arkasında normalize eder.
-- Strategy Pattern: `VideoScoringStrategy` ve `TextScoringStrategy`, content-type bazlı skor hesaplamasını ayırır.
+- Strategy Pattern: `VideoScoringStrategy` ve `ArticleScoringStrategy`, content-type bazlı skor hesaplamasını ayırır.
 - Result Pattern: Provider, search, sync, details ve AI akışları beklenen hataları exception yerine `Result<T>` ile döndürür.
 - Query Builder / Specification-benzeri yaklaşım: Search filtering, sorting ve pagination kontrollü şekilde compose edilir.
-- Options Pattern: Provider base URL ve AI semantic search ayarları configuration üzerinden yönetilir.
+- Options Pattern: Provider endpoint URL'leri ve AI semantic search ayarları configuration üzerinden yönetilir.
 - Composition Root: `SearchEngine.Api/Program.cs`, Application kontratlarını Infrastructure implementasyonlarına bağlar.
 
 ## Skorlama
@@ -67,13 +68,15 @@ ContentTypeCoefficient = 1.5
 InteractionScore = views > 0 ? (likes / views) * 10 : 0
 ```
 
-Text:
+Article:
 
 ```text
 BaseScore = reading_time + reactions / 50
 ContentTypeCoefficient = 1.0
 InteractionScore = reading_time > 0 ? (reactions / reading_time) * 5 : 0
 ```
+
+`comments` değeri skor formülünü değiştirmez; provider popülerlik sinyali olarak saklanır ve popularity sıralamasına dahil edilir.
 
 Freshness:
 
@@ -158,16 +161,16 @@ Migration'lar iki aktif provider seed eder:
 - `json-provider`
 - `xml-provider`
 
-Provider HTTP client'ları base URL değerlerini configuration üzerinden okur ve `GET contents` çağrısı yapar:
+Provider HTTP client'ları tam endpoint URL değerlerini configuration üzerinden okur. Varsayılan endpoint'ler WEG mock dataset URL'leridir:
 
 ```json
 {
   "Providers": {
     "Json": {
-      "BaseUrl": "http://localhost:5011/"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
     },
     "Xml": {
-      "BaseUrl": "http://localhost:5012/"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
     }
   }
 }
@@ -176,43 +179,61 @@ Provider HTTP client'ları base URL değerlerini configuration üzerinden okur v
 Environment variable ile override örnekleri:
 
 ```powershell
-$env:Providers__Json__BaseUrl="http://localhost:5011/"
-$env:Providers__Xml__BaseUrl="http://localhost:5012/"
+$env:Providers__Json__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
+$env:Providers__Xml__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
 ```
 
 Beklenen JSON formatı:
 
 ```json
 {
-  "items": [
+  "contents": [
     {
-      "id": "video-1",
-      "title": "Sample video",
-      "description": "Description",
+      "id": "v1",
+      "title": "Go Programming Tutorial",
       "type": "video",
-      "publishedAt": "2026-05-01T00:00:00Z",
-      "views": 1000,
-      "likes": 50
+      "metrics": {
+        "views": 15000,
+        "likes": 1200,
+        "duration": "15:30"
+      },
+      "published_at": "2024-03-15T10:00:00Z",
+      "tags": ["programming", "tutorial"]
     }
-  ]
+  ],
+  "pagination": {
+    "total": 150,
+    "page": 1,
+    "per_page": 10
+  }
 }
 ```
 
 Beklenen XML formatı:
 
 ```xml
-<contents>
-  <content>
-    <id>text-1</id>
-    <title>Sample article</title>
-    <description>Description</description>
-    <type>text</type>
-    <publishedAt>2026-05-01T00:00:00Z</publishedAt>
-    <readingTime>5</readingTime>
-    <reactions>25</reactions>
-  </content>
-</contents>
+<feed>
+  <items>
+    <item>
+      <id>a1</id>
+      <headline>Clean Architecture in Go</headline>
+      <type>article</type>
+      <stats>
+        <reading_time>8</reading_time>
+        <reactions>450</reactions>
+        <comments>25</comments>
+      </stats>
+      <publication_date>2024-03-14</publication_date>
+      <categories>
+        <category>programming</category>
+        <category>architecture</category>
+      </categories>
+    </item>
+  </items>
+</feed>
 ```
+
+JSON `tags` ve XML `categories/category` değerleri `Content.Tags` alanına normalize edilir. Arama, başlık ve açıklamaya ek olarak bu tag/category değerleri üzerinde de çalışır. Provider tarihleri UTC olarak normalize edilir.
 
 ## API Örnekleri
 
@@ -226,6 +247,12 @@ Content arama:
 
 ```powershell
 curl "http://localhost:5065/api/contents/search?q=travel&type=video&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10"
+```
+
+Article ve tag/category üzerinden arama:
+
+```powershell
+curl "http://localhost:5065/api/contents/search?q=architecture&type=article&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10"
 ```
 
 Content detayını getirme:
@@ -279,7 +306,7 @@ Semantic search'i aktif etmek için:
 2. `Program.cs` içinde `Microsoft.Extensions.AI` uyumlu bir `IEmbeddingGenerator<string, Embedding<float>>` register edin.
 3. `POST /api/ai/semantic-search` endpoint'ini tekrar çalıştırın.
 
-Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description` metnini embed eder, application layer içinde cosine similarity hesaplar ve sonuçları semantic score'a göre sıralar. Eşitlik durumunda final score tie-breaker olarak kullanılır. AI testleri bilinçli olarak otomasyona alınmadı; deterministic davranış unit ve integration testlerle kapsanır.
+Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description + tags` metnini embed eder, application layer içinde cosine similarity hesaplar ve sonuçları semantic score'a göre sıralar. Eşitlik durumunda final score tie-breaker olarak kullanılır. AI testleri bilinçli olarak otomasyona alınmadı; deterministic davranış unit ve integration testlerle kapsanır.
 
 ## Testler
 
@@ -320,5 +347,5 @@ Mevcut automated coverage şunları kapsar:
 - EF Core model kısıtları
 - JSON/XML provider mapping
 - provider sync upsert davranışı
-- search filtering, sorting, pagination ve validation
+- search filtering, tag/category araması, sorting, pagination ve validation
 - PostgreSQL Testcontainers ile API search ve provider sync endpoint'leri
