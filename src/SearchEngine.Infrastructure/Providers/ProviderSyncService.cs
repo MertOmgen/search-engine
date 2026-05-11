@@ -117,10 +117,11 @@ public sealed class ProviderSyncService : IProviderSyncService
                 item.PublishedAt,
                 item.Metrics,
                 score,
-                item.RawPayload));
+                item.RawPayload,
+                item.Tags));
             return;
         }
 
-        content.Refresh(item.Title, item.Description, item.PublishedAt, item.Metrics, score, item.RawPayload);
+        content.Refresh(item.Title, item.Description, item.PublishedAt, item.Metrics, score, item.RawPayload, item.Tags);
     }
 }

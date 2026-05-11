@@ -24,7 +24,7 @@ public sealed class XmlProviderClient : IContentProviderClient
     {
         try
         {
-            var payload = await _httpClient.GetStringAsync("contents", cancellationToken);
+            var payload = await _httpClient.GetStringAsync(string.Empty, cancellationToken);
             return XmlProviderContentMapper.Map(ProviderCode, payload);
         }
         catch (HttpRequestException exception)

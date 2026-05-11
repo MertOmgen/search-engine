@@ -24,7 +24,7 @@ public sealed class JsonProviderClient : IContentProviderClient
     {
         try
         {
-            var payload = await _httpClient.GetStringAsync("contents", cancellationToken);
+            var payload = await _httpClient.GetStringAsync(string.Empty, cancellationToken);
             return JsonProviderContentMapper.Map(ProviderCode, payload);
         }
         catch (HttpRequestException exception)

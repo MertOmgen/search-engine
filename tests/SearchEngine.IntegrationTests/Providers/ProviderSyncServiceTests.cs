@@ -58,7 +58,7 @@ public sealed class ProviderSyncServiceTests
     private static ProviderSyncService CreateService(SearchEngineDbContext dbContext, IContentProviderClient client)
     {
         var scoringService = new ContentScoringService(
-            [new VideoScoringStrategy(), new TextScoringStrategy()],
+            [new VideoScoringStrategy(), new ArticleScoringStrategy()],
             () => new DateTimeOffset(2026, 5, 11, 12, 0, 0, TimeSpan.Zero));
 
         return new ProviderSyncService(dbContext, [client], scoringService);

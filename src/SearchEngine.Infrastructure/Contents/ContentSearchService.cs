@@ -58,21 +58,22 @@ public sealed class ContentSearchService : IContentSearchService
             var normalizedKeyword = request.Query.Trim().ToLowerInvariant();
             query = query.Where(row =>
                 row.Content.Title.ToLower().Contains(normalizedKeyword) ||
-                row.Content.Description.ToLower().Contains(normalizedKeyword));
+                row.Content.Description.ToLower().Contains(normalizedKeyword) ||
+                row.Content.TagsText.Contains(normalizedKeyword));
         }
 
         query = request.Type?.Trim().ToLowerInvariant() switch
         {
             "video" => query.Where(row => row.Content.ContentType == ContentType.Video),
-            "text" => query.Where(row => row.Content.ContentType == ContentType.Text),
+            "article" => query.Where(row => row.Content.ContentType == ContentType.Article),
             _ => query
         };
 
         var descending = request.SortDirection.Equals("desc", StringComparison.OrdinalIgnoreCase);
         query = (request.SortBy.Trim().ToLowerInvariant(), descending) switch
         {
-            ("popularity", true) => query.OrderByDescending(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions),
-            ("popularity", false) => query.OrderBy(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions),
+            ("popularity", true) => query.OrderByDescending(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions + row.Content.Metrics.Comments),
+            ("popularity", false) => query.OrderBy(row => row.Content.Metrics.Views + row.Content.Metrics.Likes + row.Content.Metrics.Reactions + row.Content.Metrics.Comments),
             ("publishedat", true) => query.OrderByDescending(row => row.Content.PublishedAt),
             ("publishedat", false) => query.OrderBy(row => row.Content.PublishedAt),
             ("finalscore" or "relevance", false) => query.OrderBy(row => row.Content.Score.FinalScore),
@@ -83,6 +84,9 @@ public sealed class ContentSearchService : IContentSearchService
         var rows = await query
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize)
+            .ToListAsync(cancellationToken);
+
+        var items = rows
             .Select(row => new SearchContentDto(
                 row.Content.Id,
                 row.ProviderCode,
@@ -90,10 +94,11 @@ public sealed class ContentSearchService : IContentSearchService
                 row.Content.Title,
                 row.Content.ContentType.ToString().ToLowerInvariant(),
                 row.Content.Score.FinalScore,
-                row.Content.PublishedAt))
-            .ToListAsync(cancellationToken);
+                row.Content.PublishedAt,
+                row.Content.Tags))
+            .ToList();
 
-        var result = new PagedResult<SearchContentDto>(rows, request.Page, request.PageSize, totalCount);
+        var result = new PagedResult<SearchContentDto>(items, request.Page, request.PageSize, totalCount);
         _cache.Set(cacheKey, result, CacheDuration);
 
         return Result.Success(result);

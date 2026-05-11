@@ -16,7 +16,8 @@ public sealed class ProviderContentItem
         ContentType contentType,
         DateTimeOffset publishedAt,
         ContentMetrics metrics,
-        string rawPayload)
+        string rawPayload,
+        IEnumerable<string>? tags = null)
     {
         ProviderCode = providerCode;
         ExternalId = externalId;
@@ -26,6 +27,7 @@ public sealed class ProviderContentItem
         PublishedAt = publishedAt;
         Metrics = metrics;
         RawPayload = rawPayload;
+        Tags = NormalizeTags(tags);
     }
 
     /// <summary>Gets the provider code.</summary>
@@ -51,4 +53,16 @@ public sealed class ProviderContentItem
 
     /// <summary>Gets the raw source payload for this provider item.</summary>
     public string RawPayload { get; }
+
+    /// <summary>Gets normalized tags or categories supplied by the provider.</summary>
+    public IReadOnlyList<string> Tags { get; }
+
+    private static IReadOnlyList<string> NormalizeTags(IEnumerable<string>? tags)
+    {
+        return tags?
+            .Select(tag => tag.Trim())
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray() ?? [];
+    }
 }

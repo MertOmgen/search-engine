@@ -7,7 +7,7 @@ namespace SearchEngine.Application.Contents;
 /// </summary>
 public sealed class SearchContentsRequestValidator : AbstractValidator<SearchContentsRequest>
 {
-    private static readonly string[] AllowedTypes = ["video", "text"];
+    private static readonly string[] AllowedTypes = ["video", "article"];
     private static readonly string[] AllowedSortFields = ["finalScore", "popularity", "relevance", "publishedAt"];
     private static readonly string[] AllowedSortDirections = ["asc", "desc"];
 
@@ -18,7 +18,7 @@ public sealed class SearchContentsRequestValidator : AbstractValidator<SearchCon
         RuleFor(request => request.PageSize).InclusiveBetween(1, 100);
         RuleFor(request => request.Type)
             .Must(value => string.IsNullOrWhiteSpace(value) || AllowedTypes.Contains(value, StringComparer.OrdinalIgnoreCase))
-            .WithMessage("Type must be video or text.");
+            .WithMessage("Type must be video or article.");
         RuleFor(request => request.SortBy)
             .Must(value => AllowedSortFields.Contains(value, StringComparer.OrdinalIgnoreCase))
             .WithMessage("SortBy is not supported.");

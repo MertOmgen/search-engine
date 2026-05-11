@@ -46,6 +46,7 @@ public sealed class ContentDetailsService : IContentDetailsService
             row.Content.Description,
             row.Content.ContentType.ToString().ToLowerInvariant(),
             row.Content.Score.FinalScore,
-            row.Content.PublishedAt));
+            row.Content.PublishedAt,
+            row.Content.Tags));
     }
 }

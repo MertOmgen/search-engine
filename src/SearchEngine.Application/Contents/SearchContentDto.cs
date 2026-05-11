@@ -6,7 +6,15 @@ namespace SearchEngine.Application.Contents;
 public sealed class SearchContentDto
 {
     /// <summary>Creates a search content result row.</summary>
-    public SearchContentDto(Guid id, string providerCode, string externalId, string title, string contentType, decimal finalScore, DateTimeOffset publishedAt)
+    public SearchContentDto(
+        Guid id,
+        string providerCode,
+        string externalId,
+        string title,
+        string contentType,
+        decimal finalScore,
+        DateTimeOffset publishedAt,
+        IReadOnlyList<string>? tags = null)
     {
         Id = id;
         ProviderCode = providerCode;
@@ -15,6 +23,7 @@ public sealed class SearchContentDto
         ContentType = contentType;
         FinalScore = finalScore;
         PublishedAt = publishedAt;
+        Tags = tags ?? [];
     }
 
     /// <summary>Gets the content identifier.</summary>
@@ -37,4 +46,7 @@ public sealed class SearchContentDto
 
     /// <summary>Gets the publication timestamp.</summary>
     public DateTimeOffset PublishedAt { get; }
+
+    /// <summary>Gets normalized provider tags or categories.</summary>
+    public IReadOnlyList<string> Tags { get; }
 }

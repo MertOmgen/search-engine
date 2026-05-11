@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Globalization;
 using SearchEngine.Application.Providers;
 using SearchEngine.Domain.Common;
 using SearchEngine.Domain.Contents;
@@ -16,9 +17,9 @@ public static class JsonProviderContentMapper
         try
         {
             using var document = JsonDocument.Parse(payload);
-            if (!document.RootElement.TryGetProperty("items", out var itemsElement) || itemsElement.ValueKind != JsonValueKind.Array)
+            if (!document.RootElement.TryGetProperty("contents", out var itemsElement) || itemsElement.ValueKind != JsonValueKind.Array)
             {
-                return ParseFailure("JSON provider payload must contain an items array.");
+                return ParseFailure("JSON provider payload must contain a contents array.");
             }
 
             var items = new List<ProviderContentItem>();
@@ -56,26 +57,31 @@ public static class JsonProviderContentMapper
             return Result.Failure<ProviderContentItem>(contentTypeResult.Error);
         }
 
-        var publishedAtText = GetString(itemElement, "publishedAt");
-        if (!DateTimeOffset.TryParse(publishedAtText, out var publishedAt))
+        var publishedAtText = GetString(itemElement, "published_at");
+        if (!TryParseProviderDate(publishedAtText, out var publishedAt))
         {
             return Result.Failure<ProviderContentItem>(
-                new Error("provider.invalid_published_at", "Provider item has an invalid publishedAt value.", ErrorType.ParseFailure));
+                new Error("provider.invalid_published_at", "Provider item has an invalid published_at value.", ErrorType.ParseFailure));
         }
 
+        var metricsElement = itemElement.TryGetProperty("metrics", out var currentMetrics) && currentMetrics.ValueKind == JsonValueKind.Object
+            ? currentMetrics
+            : default;
+        var tags = ReadStringArray(itemElement, "tags");
         var metrics = contentTypeResult.Value == ContentType.Video
-            ? new ContentMetrics(GetLong(itemElement, "views"), GetLong(itemElement, "likes"), 0, 0)
-            : new ContentMetrics(0, 0, GetInt(itemElement, "readingTime"), GetLong(itemElement, "reactions"));
+            ? new ContentMetrics(GetLong(metricsElement, "views"), GetLong(metricsElement, "likes"), 0, 0)
+            : new ContentMetrics(0, 0, GetInt(metricsElement, "reading_time"), GetLong(metricsElement, "reactions"), GetLong(metricsElement, "comments"));
 
         return Result.Success(new ProviderContentItem(
             providerCode,
             externalId,
             GetString(itemElement, "title") ?? string.Empty,
-            GetString(itemElement, "description") ?? string.Empty,
+            BuildDescription(tags),
             contentTypeResult.Value,
             publishedAt,
             metrics,
-            itemElement.GetRawText()));
+            itemElement.GetRawText(),
+            tags));
     }
 
     private static Result<ContentType> ParseContentType(string? value)
@@ -83,7 +89,7 @@ public static class JsonProviderContentMapper
         return value?.Trim().ToLowerInvariant() switch
         {
             "video" => Result.Success(ContentType.Video),
-            "text" => Result.Success(ContentType.Text),
+            "article" or "text" => Result.Success(ContentType.Article),
             _ => Result.Failure<ContentType>(
                 new Error("provider.invalid_content_type", "Provider item has an invalid content type.", ErrorType.ParseFailure))
         };
@@ -91,19 +97,64 @@ public static class JsonProviderContentMapper
 
     private static string? GetString(JsonElement element, string propertyName)
     {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
         return element.TryGetProperty(propertyName, out var property) && property.ValueKind == JsonValueKind.String
             ? property.GetString()
             : null;
     }
 
+    private static bool TryParseProviderDate(string? value, out DateTimeOffset publishedAt)
+    {
+        return DateTimeOffset.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out publishedAt);
+    }
+
     private static long GetLong(JsonElement element, string propertyName)
     {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return 0;
+        }
+
         return element.TryGetProperty(propertyName, out var property) && property.TryGetInt64(out var value) ? value : 0;
     }
 
     private static int GetInt(JsonElement element, string propertyName)
     {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return 0;
+        }
+
         return element.TryGetProperty(propertyName, out var property) && property.TryGetInt32(out var value) ? value : 0;
+    }
+
+    private static IReadOnlyList<string> ReadStringArray(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property) || property.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        return property
+            .EnumerateArray()
+            .Where(value => value.ValueKind == JsonValueKind.String)
+            .Select(value => value.GetString())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!)
+            .ToArray();
+    }
+
+    private static string BuildDescription(IReadOnlyList<string> tags)
+    {
+        return tags.Count > 0 ? string.Join(", ", tags) : string.Empty;
     }
 
     private static Result<IReadOnlyList<ProviderContentItem>> ParseFailure(string message)

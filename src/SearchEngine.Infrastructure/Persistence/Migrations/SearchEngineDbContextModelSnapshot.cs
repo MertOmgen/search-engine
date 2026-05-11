@@ -56,6 +56,14 @@ namespace SearchEngine.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string[]>("Tags")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("TagsText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -107,7 +115,7 @@ namespace SearchEngine.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("11111111-1111-1111-1111-111111111111"),
-                            BaseUrl = "http://localhost:5011/",
+                            BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1",
                             Code = "json-provider",
                             IsActive = true,
                             Name = "JSON Provider"
@@ -115,7 +123,7 @@ namespace SearchEngine.Infrastructure.Persistence.Migrations
                         new
                         {
                             Id = new Guid("22222222-2222-2222-2222-222222222222"),
-                            BaseUrl = "http://localhost:5012/",
+                            BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2",
                             Code = "xml-provider",
                             IsActive = true,
                             Name = "XML Provider"
@@ -174,6 +182,10 @@ namespace SearchEngine.Infrastructure.Persistence.Migrations
                         {
                             b1.Property<Guid>("ContentId")
                                 .HasColumnType("uuid");
+
+                            b1.Property<long>("Comments")
+                                .HasColumnType("bigint")
+                                .HasColumnName("Comments");
 
                             b1.Property<long>("Likes")
                                 .HasColumnType("bigint")

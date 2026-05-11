@@ -23,7 +23,7 @@ public sealed class ProviderSyncEndpointTests
     {
         await _factory.ResetDatabaseAsync();
         _factory.ProviderClients.QueueSuccess("json-provider", CreateVideoItem("json-provider", "shared-1", "JSON video"));
-        _factory.ProviderClients.QueueSuccess("xml-provider", CreateTextItem("xml-provider", "shared-1", "XML article"));
+        _factory.ProviderClients.QueueSuccess("xml-provider", CreateArticleItem("xml-provider", "shared-1", "XML article"));
         using var client = _factory.CreateClient();
 
         var response = await client.PostAsync("/api/providers/sync", content: null);
@@ -39,6 +39,7 @@ public sealed class ProviderSyncEndpointTests
             var contents = await dbContext.Contents.Where(content => content.ExternalId == "shared-1").ToListAsync();
             contents.Should().HaveCount(2);
             contents.Select(content => content.ProviderId).Should().OnlyHaveUniqueItems();
+            contents.Should().Contain(content => content.Tags.Contains("provider-sync"));
 
             var syncRuns = await dbContext.ProviderSyncRuns.ToListAsync();
             syncRuns.Should().HaveCount(2);
@@ -87,19 +88,21 @@ public sealed class ProviderSyncEndpointTests
             ContentType.Video,
             new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
             new ContentMetrics(1_000, 50, 0, 0),
-            "{\"id\":\"" + externalId + "\"}");
+            "{\"id\":\"" + externalId + "\"}",
+            ["provider-sync"]);
     }
 
-    private static ProviderContentItem CreateTextItem(string providerCode, string externalId, string title)
+    private static ProviderContentItem CreateArticleItem(string providerCode, string externalId, string title)
     {
         return new ProviderContentItem(
             providerCode,
             externalId,
             title,
             $"{title} description.",
-            ContentType.Text,
+            ContentType.Article,
             new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
             new ContentMetrics(0, 0, 5, 25),
-            "<content><id>" + externalId + "</id></content>");
+            "<content><id>" + externalId + "</id></content>",
+            ["provider-sync"]);
     }
 }

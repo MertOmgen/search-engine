@@ -73,7 +73,7 @@ public sealed class SearchEndpointTests
             var provider = await dbContext.Providers.SingleAsync(provider => provider.Code == "json-provider");
             dbContext.Contents.Add(CreateContent(provider.Id, "video-low", "Budget travel", ContentType.Video, 5m));
             dbContext.Contents.Add(CreateContent(provider.Id, "video-high", "Luxury travel", ContentType.Video, 20m));
-            dbContext.Contents.Add(CreateContent(provider.Id, "text-article", "Travel article", ContentType.Text, 50m));
+            dbContext.Contents.Add(CreateContent(provider.Id, "article-1", "Travel article", ContentType.Article, 50m));
             await dbContext.SaveChangesAsync();
         });
     }

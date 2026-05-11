@@ -123,7 +123,7 @@ public sealed class SemanticSearchService : ISemanticSearchService
                           content.ContentType.ToString().ToLowerInvariant(),
                           content.Score.FinalScore,
                           content.PublishedAt,
-                          content.Title + Environment.NewLine + content.Description))
+                          content.Title + Environment.NewLine + content.Description + Environment.NewLine + string.Join(", ", content.Tags)))
             .Take(candidateCount)
             .ToListAsync(cancellationToken);
     }

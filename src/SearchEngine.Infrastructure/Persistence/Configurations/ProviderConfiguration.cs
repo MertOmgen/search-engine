@@ -36,7 +36,7 @@ public sealed class ProviderConfiguration : IEntityTypeConfiguration<Provider>
                 Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
                 Name = "JSON Provider",
                 Code = "json-provider",
-                BaseUrl = "http://localhost:5011/",
+                BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1",
                 IsActive = true
             },
             new
@@ -44,7 +44,7 @@ public sealed class ProviderConfiguration : IEntityTypeConfiguration<Provider>
                 Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
                 Name = "XML Provider",
                 Code = "xml-provider",
-                BaseUrl = "http://localhost:5012/",
+                BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2",
                 IsActive = true
             });
     }

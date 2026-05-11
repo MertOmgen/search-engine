@@ -19,7 +19,7 @@ public sealed class ContentSearchServiceTests
         dbContext.Providers.Add(provider);
         dbContext.Contents.Add(CreateContent(provider.Id, "video-low", "Budget travel", ContentType.Video, 5m));
         dbContext.Contents.Add(CreateContent(provider.Id, "video-high", "Luxury travel", ContentType.Video, 20m));
-        dbContext.Contents.Add(CreateContent(provider.Id, "text-1", "Travel article", ContentType.Text, 50m));
+        dbContext.Contents.Add(CreateContent(provider.Id, "article-1", "Travel article", ContentType.Article, 50m));
         await dbContext.SaveChangesAsync();
         var service = CreateService(dbContext);
 
@@ -29,6 +29,25 @@ public sealed class ContentSearchServiceTests
         result.Value.TotalCount.Should().Be(2);
         result.Value.Items.Select(item => item.ExternalId).Should().Equal("video-high", "video-low");
         result.Value.Items.Should().OnlyContain(item => item.ContentType == "video");
+    }
+
+    [Fact]
+    public async Task SearchAsync_ShouldFilterArticleContentAndSearchTags()
+    {
+        await using var dbContext = CreateDbContext();
+        var provider = new Provider("XML Provider", "xml-provider", "https://provider.test");
+        dbContext.Providers.Add(provider);
+        dbContext.Contents.Add(CreateContent(provider.Id, "article-1", "Clean Architecture in Go", ContentType.Article, 50m, ["programming", "architecture"]));
+        dbContext.Contents.Add(CreateContent(provider.Id, "article-2", "Kubernetes Basics", ContentType.Article, 25m, ["devops", "kubernetes"]));
+        await dbContext.SaveChangesAsync();
+        var service = CreateService(dbContext);
+
+        var result = await service.SearchAsync(new SearchContentsRequest("architecture", "article", "finalScore", "desc", 1, 10), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TotalCount.Should().Be(1);
+        result.Value.Items.Single().ExternalId.Should().Be("article-1");
+        result.Value.Items.Single().Tags.Should().Equal("programming", "architecture");
     }
 
     [Fact]
@@ -71,7 +90,13 @@ public sealed class ContentSearchServiceTests
             new SearchContentsRequestValidator());
     }
 
-    private static Content CreateContent(Guid providerId, string externalId, string title, ContentType contentType, decimal finalScore)
+    private static Content CreateContent(
+        Guid providerId,
+        string externalId,
+        string title,
+        ContentType contentType,
+        decimal finalScore,
+        IEnumerable<string>? tags = null)
     {
         return new Content(
             providerId,
@@ -82,7 +107,8 @@ public sealed class ContentSearchServiceTests
             new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
             contentType == ContentType.Video ? new ContentMetrics(1_000, 50, 0, 0) : new ContentMetrics(0, 0, 5, 25),
             new ContentScore(finalScore, 0, 0, finalScore, DateTimeOffset.UtcNow),
-            "{\"id\":\"" + externalId + "\"}");
+            "{\"id\":\"" + externalId + "\"}",
+            tags);
     }
 
     private static SearchEngineDbContext CreateDbContext()
