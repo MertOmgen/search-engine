@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: search-engine-postgres
+    environment:
+      POSTGRES_DB: search_engine
+      POSTGRES_USER: search_engine
+      POSTGRES_PASSWORD: search_engine
+    ports:
+      - "5432:5432"
+    volumes:
+      - search_engine_pgdata:/var/lib/postgresql/data
+
+volumes:
+  search_engine_pgdata:
