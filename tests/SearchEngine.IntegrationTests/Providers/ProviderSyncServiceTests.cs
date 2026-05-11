@@ -55,6 +55,27 @@ public sealed class ProviderSyncServiceTests
         dbContext.Contents.Single().Title.Should().Be("Updated title");
     }
 
+    [Fact]
+    public async Task SyncAsync_ShouldNotTrackProviderRowsLoadedForReadOnlyClientSelection()
+    {
+        await using var dbContext = CreateDbContext();
+        dbContext.Providers.Add(new Provider("JSON Provider", "json-provider", "https://provider.test"));
+        await dbContext.SaveChangesAsync();
+        dbContext.ChangeTracker.Clear();
+        var client = new FakeProviderClient(
+            "json-provider",
+            Result.Success<IReadOnlyList<ProviderContentItem>>(
+            [
+                CreateItem("json-provider", "video-1", "First title")
+            ]));
+        var service = CreateService(dbContext, client);
+
+        var result = await service.SyncAsync(CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        dbContext.ChangeTracker.Entries<Provider>().Should().BeEmpty();
+    }
+
     private static ProviderSyncService CreateService(SearchEngineDbContext dbContext, IContentProviderClient client)
     {
         var scoringService = new ContentScoringService(
