@@ -4,7 +4,7 @@
 
 Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `ExternalId` farklı provider'lardan gelirse ayrı `Content` kayıtları olarak listelenir.
 
-## Tech Stack
+## Teknoloji Stack'i
 
 - .NET 8, ASP.NET Core Web API, Razor Pages
 - EF Core 8, PostgreSQL, Npgsql
@@ -15,7 +15,7 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 - xUnit, FluentAssertions, WebApplicationFactory, Testcontainers PostgreSQL
 - Swagger/OpenAPI
 
-## Architecture
+## Mimari
 
 Çözüm Clean Architecture / Hexagonal Architecture çizgisinde modüler monolith olarak ayrıldı:
 
@@ -26,7 +26,7 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 - `tests/SearchEngine.UnitTests`: Deterministic domain/application testleri.
 - `tests/SearchEngine.IntegrationTests`: Servis ve API seviyesinde PostgreSQL/Testcontainers testleri.
 
-## Domain Model
+## Domain Modeli
 
 Ana model:
 
@@ -36,13 +36,13 @@ Ana model:
 - `ContentScore`: base, freshness, interaction ve final score.
 - `ProviderSyncRun`: provider sync audit kaydı.
 
-Database constraints:
+Veritabanı kısıtları:
 
 - `Provider.Code` unique.
 - `Content.ProviderId + Content.ExternalId` unique.
 - `ContentMetrics` ve `ContentScore`, `Content` owned type olarak map edilir.
 
-## Design Patterns
+## Design Pattern Kullanımı
 
 - Adapter Pattern: `JsonProviderClient` ve `XmlProviderClient`, farklı payload formatlarını `IContentProviderClient` arkasında normalize eder.
 - Strategy Pattern: `VideoScoringStrategy` ve `TextScoringStrategy`, content-type bazlı skor hesaplamasını ayırır.
@@ -51,7 +51,7 @@ Database constraints:
 - Options Pattern: Provider base URL ve AI semantic search ayarları configuration üzerinden yönetilir.
 - Composition Root: `SearchEngine.Api/Program.cs`, Application kontratlarını Infrastructure implementasyonlarına bağlar.
 
-## Scoring
+## Skorlama
 
 Final score:
 
@@ -78,10 +78,10 @@ InteractionScore = reading_time > 0 ? (reactions / reading_time) * 5 : 0
 Freshness:
 
 ```text
-<= 7 days: +5
-<= 30 days: +3
-<= 90 days: +1
-older: +0
+<= 7 gün: +5
+<= 30 gün: +3
+<= 90 gün: +1
+daha eski: +0
 ```
 
 ## Result Pattern
@@ -104,9 +104,9 @@ HTTP mapping:
 
 Mapping `src/SearchEngine.Api/Common/ResultExtensions.cs` içinde merkezi tutulur.
 
-## Setup
+## Kurulum
 
-Prerequisites:
+Ön gereksinimler:
 
 - .NET 8 SDK
 - Docker Desktop
@@ -116,20 +116,20 @@ Prerequisites:
 dotnet tool install --global dotnet-ef --version 8.*
 ```
 
-Restore and build:
+Paketleri geri yükleme ve build alma:
 
 ```powershell
 dotnet restore SearchEngine.sln
 dotnet build SearchEngine.sln
 ```
 
-Start PostgreSQL:
+PostgreSQL'i başlatma:
 
 ```powershell
 docker compose up -d
 ```
 
-Apply EF Core migrations:
+EF Core migration'larını uygulama:
 
 ```powershell
 dotnet ef database update `
@@ -137,13 +137,13 @@ dotnet ef database update `
   --startup-project src/SearchEngine.Api/SearchEngine.Api.csproj
 ```
 
-Run the API:
+API'yi çalıştırma:
 
 ```powershell
 dotnet run --project src/SearchEngine.Api/SearchEngine.Api.csproj
 ```
 
-Default URLs are defined by `launchSettings.json`. Swagger is available in Development:
+Varsayılan URL'ler `launchSettings.json` içinde tanımlıdır. Development ortamında Swagger erişilebilir:
 
 ```text
 http://localhost:5065/swagger
@@ -151,14 +151,14 @@ http://localhost:5065/dashboard
 http://localhost:5065/health
 ```
 
-## Provider Configuration
+## Provider Konfigürasyonu
 
-Migrations seed two active providers:
+Migration'lar iki aktif provider seed eder:
 
 - `json-provider`
 - `xml-provider`
 
-The provider HTTP clients read their base URLs from configuration and call `GET contents`:
+Provider HTTP client'ları base URL değerlerini configuration üzerinden okur ve `GET contents` çağrısı yapar:
 
 ```json
 {
@@ -173,14 +173,14 @@ The provider HTTP clients read their base URLs from configuration and call `GET 
 }
 ```
 
-Environment variable override examples:
+Environment variable ile override örnekleri:
 
 ```powershell
 $env:Providers__Json__BaseUrl="http://localhost:5011/"
 $env:Providers__Xml__BaseUrl="http://localhost:5012/"
 ```
 
-Expected JSON shape:
+Beklenen JSON formatı:
 
 ```json
 {
@@ -198,7 +198,7 @@ Expected JSON shape:
 }
 ```
 
-Expected XML shape:
+Beklenen XML formatı:
 
 ```xml
 <contents>
@@ -214,27 +214,27 @@ Expected XML shape:
 </contents>
 ```
 
-## API Examples
+## API Örnekleri
 
-Trigger provider sync:
+Provider sync tetikleme:
 
 ```powershell
 curl -X POST http://localhost:5065/api/providers/sync
 ```
 
-Search content:
+Content arama:
 
 ```powershell
 curl "http://localhost:5065/api/contents/search?q=travel&type=video&sortBy=finalScore&sortDirection=desc&page=1&pageSize=10"
 ```
 
-Get content details:
+Content detayını getirme:
 
 ```powershell
 curl "http://localhost:5065/api/contents/{contentId}"
 ```
 
-List sync runs:
+Sync run listesini getirme:
 
 ```powershell
 curl "http://localhost:5065/api/providers/sync-runs"
@@ -246,9 +246,9 @@ Dashboard:
 http://localhost:5065/dashboard
 ```
 
-## AI Integration
+## AI Entegrasyonu
 
-AI is optional and disabled by default:
+AI opsiyoneldir ve varsayılan olarak kapalıdır:
 
 ```json
 {
@@ -263,7 +263,7 @@ AI is optional and disabled by default:
 }
 ```
 
-Manual disabled check:
+AI kapalı durum için manuel kontrol:
 
 ```powershell
 curl -X POST http://localhost:5065/api/ai/semantic-search `
@@ -271,41 +271,41 @@ curl -X POST http://localhost:5065/api/ai/semantic-search `
   -d "{\"query\":\"popular recent videos\",\"take\":5}"
 ```
 
-Expected disabled result: HTTP 503 with `ai.semantic_search_unavailable`.
+Beklenen kapalı durum sonucu: HTTP 503 ve `ai.semantic_search_unavailable`.
 
-To enable semantic search:
+Semantic search'i aktif etmek için:
 
-1. Set `Ai:SemanticSearch:Enabled` to `true`.
-2. Register a `Microsoft.Extensions.AI` compatible `IEmbeddingGenerator<string, Embedding<float>>` in `Program.cs`.
-3. Run `POST /api/ai/semantic-search` again.
+1. `Ai:SemanticSearch:Enabled` değerini `true` yapın.
+2. `Program.cs` içinde `Microsoft.Extensions.AI` uyumlu bir `IEmbeddingGenerator<string, Embedding<float>>` register edin.
+3. `POST /api/ai/semantic-search` endpoint'ini tekrar çalıştırın.
 
-The semantic search implementation embeds the query plus candidate `title + description`, calculates cosine similarity in the application layer, and ranks by semantic score with final score as a tie-breaker. AI tests are intentionally not automated; deterministic behavior remains covered by unit and integration tests.
+Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description` metnini embed eder, application layer içinde cosine similarity hesaplar ve sonuçları semantic score'a göre sıralar. Eşitlik durumunda final score tie-breaker olarak kullanılır. AI testleri bilinçli olarak otomasyona alınmadı; deterministic davranış unit ve integration testlerle kapsanır.
 
-## Tests
+## Testler
 
-Run everything:
+Tüm testleri çalıştırma:
 
 ```powershell
 dotnet test SearchEngine.sln
 ```
 
-Run only unit tests:
+Sadece unit testleri çalıştırma:
 
 ```powershell
 dotnet test tests/SearchEngine.UnitTests/SearchEngine.UnitTests.csproj
 ```
 
-Run integration tests:
+Integration testleri çalıştırma:
 
 ```powershell
 dotnet test tests/SearchEngine.IntegrationTests/SearchEngine.IntegrationTests.csproj
 ```
 
-Integration tests use Testcontainers PostgreSQL, so Docker must be running.
+Integration testler Testcontainers PostgreSQL kullanır; bu nedenle Docker çalışıyor olmalıdır.
 
-## Verification
+## Doğrulama
 
-Recommended final verification:
+Önerilen final doğrulama:
 
 ```powershell
 dotnet format SearchEngine.sln --verify-no-changes
@@ -313,12 +313,12 @@ dotnet build SearchEngine.sln
 dotnet test SearchEngine.sln
 ```
 
-Current automated coverage includes:
+Mevcut automated coverage şunları kapsar:
 
-- Result Pattern behavior
-- scoring formulas and freshness rules
-- EF Core model constraints
+- Result Pattern davranışı
+- scoring formülleri ve freshness kuralları
+- EF Core model kısıtları
 - JSON/XML provider mapping
-- provider sync upsert behavior
-- search filtering, sorting, pagination and validation
-- API search and provider sync endpoints with PostgreSQL Testcontainers
+- provider sync upsert davranışı
+- search filtering, sorting, pagination ve validation
+- PostgreSQL Testcontainers ile API search ve provider sync endpoint'leri
