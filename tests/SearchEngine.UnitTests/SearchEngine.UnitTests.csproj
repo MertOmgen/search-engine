@@ -25,6 +25,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\SearchEngine.Domain\SearchEngine.Domain.csproj" />
     <ProjectReference Include="..\..\src\SearchEngine.Application\SearchEngine.Application.csproj" />
+    <ProjectReference Include="..\..\src\SearchEngine.Infrastructure\SearchEngine.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

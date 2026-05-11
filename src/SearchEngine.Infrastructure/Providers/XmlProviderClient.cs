@@ -1,0 +1,41 @@
+using SearchEngine.Application.Providers;
+using SearchEngine.Domain.Common;
+
+namespace SearchEngine.Infrastructure.Providers;
+
+/// <summary>
+/// Fetches content from the XML mock provider.
+/// </summary>
+public sealed class XmlProviderClient : IContentProviderClient
+{
+    private readonly HttpClient _httpClient;
+
+    /// <summary>Creates an XML provider client.</summary>
+    public XmlProviderClient(HttpClient httpClient)
+    {
+        _httpClient = httpClient;
+    }
+
+    /// <inheritdoc />
+    public string ProviderCode => "xml-provider";
+
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<ProviderContentItem>>> FetchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            var payload = await _httpClient.GetStringAsync("contents", cancellationToken);
+            return XmlProviderContentMapper.Map(ProviderCode, payload);
+        }
+        catch (HttpRequestException exception)
+        {
+            return Result.Failure<IReadOnlyList<ProviderContentItem>>(
+                new Error("provider.xml_unavailable", $"XML provider is unavailable: {exception.Message}", ErrorType.ProviderUnavailable));
+        }
+        catch (TaskCanceledException exception)
+        {
+            return Result.Failure<IReadOnlyList<ProviderContentItem>>(
+                new Error("provider.xml_timeout", $"XML provider request timed out: {exception.Message}", ErrorType.ProviderUnavailable));
+        }
+    }
+}
