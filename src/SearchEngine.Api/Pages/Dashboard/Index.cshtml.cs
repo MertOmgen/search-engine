@@ -9,13 +9,14 @@ namespace SearchEngine.Api.Pages.Dashboard;
 /// </summary>
 public sealed class IndexModel : PageModel
 {
+    private const int DashboardPageSize = 5;
     private readonly IContentSearchService _contentSearchService;
 
     /// <summary>Creates the dashboard page model.</summary>
     public IndexModel(IContentSearchService contentSearchService)
     {
         _contentSearchService = contentSearchService;
-        Results = new PagedResult<SearchContentDto>([], 1, 20, 0);
+        Results = new PagedResult<SearchContentDto>([], 1, DashboardPageSize, 0);
     }
 
     /// <summary>Gets or sets the keyword query.</summary>
@@ -47,13 +48,13 @@ public sealed class IndexModel : PageModel
     /// <summary>Loads the dashboard search results.</summary>
     public async Task OnGetAsync(CancellationToken cancellationToken)
     {
-        var request = new SearchContentsRequest(Query, Type, SortBy, SortDirection, PageNumber, 20);
+        var request = new SearchContentsRequest(Query, Type, SortBy, SortDirection, PageNumber, DashboardPageSize);
         var result = await _contentSearchService.SearchAsync(request, cancellationToken);
 
         if (result.IsFailure)
         {
             ErrorMessage = result.Error.Message;
-            Results = new PagedResult<SearchContentDto>([], PageNumber, 20, 0);
+            Results = new PagedResult<SearchContentDto>([], PageNumber, DashboardPageSize, 0);
             return;
         }
 
