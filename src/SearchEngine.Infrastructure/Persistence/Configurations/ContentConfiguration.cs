@@ -45,12 +45,21 @@ public sealed class ContentConfiguration : IEntityTypeConfiguration<Content>
             .HasColumnType("text")
             .IsRequired();
 
+        builder.Property(content => content.Tags)
+            .HasColumnType("text[]")
+            .IsRequired();
+
+        builder.Property(content => content.TagsText)
+            .HasColumnType("text")
+            .IsRequired();
+
         builder.OwnsOne(content => content.Metrics, metrics =>
         {
             metrics.Property(metric => metric.Views).HasColumnName("Views");
             metrics.Property(metric => metric.Likes).HasColumnName("Likes");
             metrics.Property(metric => metric.ReadingTime).HasColumnName("ReadingTime");
             metrics.Property(metric => metric.Reactions).HasColumnName("Reactions");
+            metrics.Property(metric => metric.Comments).HasColumnName("Comments");
         });
 
         builder.OwnsOne(content => content.Score, score =>

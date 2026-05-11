@@ -16,6 +16,17 @@ public sealed class SearchContentsRequestValidatorTests
         result.IsValid.Should().BeTrue();
     }
 
+    [Fact]
+    public void Validate_ShouldPassForArticleType()
+    {
+        var validator = new SearchContentsRequestValidator();
+        var request = new SearchContentsRequest(null, "article", "finalScore", "desc", 1, 20);
+
+        var result = validator.Validate(request);
+
+        result.IsValid.Should().BeTrue();
+    }
+
     [Theory]
     [InlineData(0, 20, null, "finalScore", "desc")]
     [InlineData(1, 0, null, "finalScore", "desc")]

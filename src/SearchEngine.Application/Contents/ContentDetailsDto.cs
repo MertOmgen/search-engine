@@ -14,7 +14,8 @@ public sealed class ContentDetailsDto
         string description,
         string contentType,
         decimal finalScore,
-        DateTimeOffset publishedAt)
+        DateTimeOffset publishedAt,
+        IReadOnlyList<string>? tags = null)
     {
         Id = id;
         ProviderCode = providerCode;
@@ -24,6 +25,7 @@ public sealed class ContentDetailsDto
         ContentType = contentType;
         FinalScore = finalScore;
         PublishedAt = publishedAt;
+        Tags = tags ?? [];
     }
 
     /// <summary>Gets the content identifier.</summary>
@@ -49,4 +51,7 @@ public sealed class ContentDetailsDto
 
     /// <summary>Gets the publication timestamp.</summary>
     public DateTimeOffset PublishedAt { get; }
+
+    /// <summary>Gets normalized provider tags or categories.</summary>
+    public IReadOnlyList<string> Tags { get; }
 }

@@ -8,6 +8,6 @@ public enum ContentType
     /// <summary>Video content with view and like metrics.</summary>
     Video,
 
-    /// <summary>Text content with reading-time and reaction metrics.</summary>
-    Text
+    /// <summary>Article content with reading-time, reaction, and comment metrics.</summary>
+    Article
 }

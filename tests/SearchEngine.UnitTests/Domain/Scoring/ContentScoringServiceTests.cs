@@ -22,12 +22,12 @@ public sealed class ContentScoringServiceTests
     }
 
     [Fact]
-    public void Calculate_ShouldScoreTextUsingCaseFormula()
+    public void Calculate_ShouldScoreArticleUsingCaseFormula()
     {
         var now = new DateTimeOffset(2026, 5, 11, 12, 0, 0, TimeSpan.Zero);
         var service = CreateService(now);
 
-        var result = service.Calculate(ContentType.Text, new ContentMetrics(0, 0, 8, 100), now.AddDays(-20));
+        var result = service.Calculate(ContentType.Article, new ContentMetrics(0, 0, 8, 100, 12), now.AddDays(-20));
 
         result.IsSuccess.Should().BeTrue();
         result.Value.BaseScore.Should().Be(10m);
@@ -50,12 +50,12 @@ public sealed class ContentScoringServiceTests
     }
 
     [Fact]
-    public void Calculate_ShouldAvoidDivisionByZeroForTextReadingTime()
+    public void Calculate_ShouldAvoidDivisionByZeroForArticleReadingTime()
     {
         var now = new DateTimeOffset(2026, 5, 11, 12, 0, 0, TimeSpan.Zero);
         var service = CreateService(now);
 
-        var result = service.Calculate(ContentType.Text, new ContentMetrics(0, 0, 0, 40), now.AddDays(-91));
+        var result = service.Calculate(ContentType.Article, new ContentMetrics(0, 0, 0, 40, 5), now.AddDays(-91));
 
         result.IsSuccess.Should().BeTrue();
         result.Value.FreshnessScore.Should().Be(0m);
@@ -66,7 +66,7 @@ public sealed class ContentScoringServiceTests
     private static ContentScoringService CreateService(DateTimeOffset now)
     {
         return new ContentScoringService(
-            [new VideoScoringStrategy(), new TextScoringStrategy()],
+            [new VideoScoringStrategy(), new ArticleScoringStrategy()],
             () => now);
     }
 }

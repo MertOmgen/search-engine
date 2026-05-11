@@ -24,7 +24,7 @@ builder.Services.AddDbContext<SearchEngineDbContext>(options =>
 
 builder.Services.AddScoped<IValidator<SearchContentsRequest>, SearchContentsRequestValidator>();
 builder.Services.AddSingleton<IContentScoringStrategy, VideoScoringStrategy>();
-builder.Services.AddSingleton<IContentScoringStrategy, TextScoringStrategy>();
+builder.Services.AddSingleton<IContentScoringStrategy, ArticleScoringStrategy>();
 builder.Services.AddScoped<ContentScoringService>(serviceProvider =>
     new ContentScoringService(
         serviceProvider.GetRequiredService<IEnumerable<IContentScoringStrategy>>(),
@@ -46,11 +46,11 @@ builder.Services.AddScoped<ISemanticSearchService>(serviceProvider =>
 
 builder.Services.AddHttpClient<JsonProviderClient>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["Providers:Json:BaseUrl"] ?? "http://localhost:5011/");
+    client.BaseAddress = new Uri(builder.Configuration["Providers:Json:EndpointUrl"] ?? "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1");
 });
 builder.Services.AddHttpClient<XmlProviderClient>(client =>
 {
-    client.BaseAddress = new Uri(builder.Configuration["Providers:Xml:BaseUrl"] ?? "http://localhost:5012/");
+    client.BaseAddress = new Uri(builder.Configuration["Providers:Xml:EndpointUrl"] ?? "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2");
 });
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<JsonProviderClient>());
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<XmlProviderClient>());

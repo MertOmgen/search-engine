@@ -46,6 +46,18 @@ public sealed class DbContextModelTests
     }
 
     [Fact]
+    public void Model_ShouldStoreProviderTagsAsTextArray()
+    {
+        using var dbContext = CreateDbContext();
+
+        var contentEntity = dbContext.Model.FindEntityType(typeof(Content));
+
+        contentEntity.Should().NotBeNull();
+        contentEntity!.FindProperty(nameof(Content.Tags))!.GetColumnType().Should().Be("text[]");
+        contentEntity.FindProperty(nameof(Content.TagsText))!.GetColumnType().Should().Be("text");
+    }
+
+    [Fact]
     public void Model_ShouldConfigureProviderSyncRunRelationship()
     {
         using var dbContext = CreateDbContext();

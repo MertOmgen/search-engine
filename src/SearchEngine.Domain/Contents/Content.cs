@@ -11,6 +11,8 @@ public sealed class Content
         Title = string.Empty;
         Description = string.Empty;
         RawPayload = string.Empty;
+        Tags = [];
+        TagsText = string.Empty;
         Metrics = new ContentMetrics(0, 0, 0, 0);
         Score = new ContentScore(0, 0, 0, 0, DateTimeOffset.UtcNow);
     }
@@ -25,7 +27,8 @@ public sealed class Content
         DateTimeOffset publishedAt,
         ContentMetrics metrics,
         ContentScore score,
-        string rawPayload)
+        string rawPayload,
+        IEnumerable<string>? tags = null)
     {
         Id = Guid.NewGuid();
         ProviderId = providerId;
@@ -37,6 +40,8 @@ public sealed class Content
         Metrics = metrics;
         Score = score;
         RawPayload = rawPayload;
+        Tags = NormalizeTags(tags);
+        TagsText = BuildTagsText(Tags);
         CreatedAt = DateTimeOffset.UtcNow;
         UpdatedAt = CreatedAt;
     }
@@ -71,6 +76,12 @@ public sealed class Content
     /// <summary>Gets the raw provider payload for audit and troubleshooting.</summary>
     public string RawPayload { get; private set; }
 
+    /// <summary>Gets normalized tags or categories supplied by the provider.</summary>
+    public string[] Tags { get; private set; }
+
+    /// <summary>Gets a lowercase searchable representation of provider tags.</summary>
+    public string TagsText { get; private set; }
+
     /// <summary>Gets the creation timestamp.</summary>
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -84,7 +95,8 @@ public sealed class Content
         DateTimeOffset publishedAt,
         ContentMetrics metrics,
         ContentScore score,
-        string rawPayload)
+        string rawPayload,
+        IEnumerable<string>? tags = null)
     {
         Title = title;
         Description = description;
@@ -92,6 +104,22 @@ public sealed class Content
         Metrics = metrics;
         Score = score;
         RawPayload = rawPayload;
+        Tags = NormalizeTags(tags);
+        TagsText = BuildTagsText(Tags);
         UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    private static string[] NormalizeTags(IEnumerable<string>? tags)
+    {
+        return tags?
+            .Select(tag => tag.Trim())
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray() ?? [];
+    }
+
+    private static string BuildTagsText(IEnumerable<string> tags)
+    {
+        return string.Join(' ', tags).ToLowerInvariant();
     }
 }

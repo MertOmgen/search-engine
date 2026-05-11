@@ -12,15 +12,18 @@ public sealed class ProviderMapperTests
     {
         const string payload = """
         {
-          "items": [
+          "contents": [
             {
-              "id": "video-1",
-              "title": "Travel Video",
-              "description": "A provider video item.",
+              "id": "v1",
+              "title": "Go Programming Tutorial",
               "type": "video",
-              "publishedAt": "2026-05-01T00:00:00Z",
-              "views": 12000,
-              "likes": 450
+              "metrics": {
+                "views": 15000,
+                "likes": 1200,
+                "duration": "15:30"
+              },
+              "published_at": "2024-03-15T10:00:00Z",
+              "tags": ["programming", "tutorial"]
             }
           ]
         }
@@ -31,28 +34,40 @@ public sealed class ProviderMapperTests
         result.IsSuccess.Should().BeTrue();
         var item = result.Value.Single();
         item.ProviderCode.Should().Be("json-provider");
-        item.ExternalId.Should().Be("video-1");
+        item.ExternalId.Should().Be("v1");
         item.ContentType.Should().Be(ContentType.Video);
-        item.Metrics.Views.Should().Be(12000);
-        item.Metrics.Likes.Should().Be(450);
-        item.RawPayload.Should().Contain("video-1");
+        item.Description.Should().Be("programming, tutorial");
+        item.PublishedAt.Offset.Should().Be(TimeSpan.Zero);
+        item.Metrics.Views.Should().Be(15000);
+        item.Metrics.Likes.Should().Be(1200);
+        item.Tags.Should().Equal("programming", "tutorial");
+        item.RawPayload.Should().Contain("v1");
     }
 
     [Fact]
-    public void XmlMapper_ShouldMapTextItem()
+    public void XmlMapper_ShouldMapArticleItem()
     {
         const string payload = """
-        <contents>
-          <content>
-            <id>text-1</id>
-            <title>Travel Article</title>
-            <description>A provider text item.</description>
-            <type>text</type>
-            <publishedAt>2026-04-20T00:00:00Z</publishedAt>
-            <readingTime>7</readingTime>
-            <reactions>35</reactions>
-          </content>
-        </contents>
+        <?xml version="1.0" encoding="UTF-8"?>
+        <feed>
+          <items>
+            <item>
+              <id>a1</id>
+              <headline>Clean Architecture in Go</headline>
+              <type>article</type>
+              <stats>
+                <reading_time>8</reading_time>
+                <reactions>450</reactions>
+                <comments>25</comments>
+              </stats>
+              <publication_date>2024-03-14</publication_date>
+              <categories>
+                <category>programming</category>
+                <category>architecture</category>
+              </categories>
+            </item>
+          </items>
+        </feed>
         """;
 
         var result = XmlProviderContentMapper.Map("xml-provider", payload);
@@ -60,11 +75,16 @@ public sealed class ProviderMapperTests
         result.IsSuccess.Should().BeTrue();
         var item = result.Value.Single();
         item.ProviderCode.Should().Be("xml-provider");
-        item.ExternalId.Should().Be("text-1");
-        item.ContentType.Should().Be(ContentType.Text);
-        item.Metrics.ReadingTime.Should().Be(7);
-        item.Metrics.Reactions.Should().Be(35);
-        item.RawPayload.Should().Contain("<id>text-1</id>");
+        item.ExternalId.Should().Be("a1");
+        item.Title.Should().Be("Clean Architecture in Go");
+        item.Description.Should().Be("programming, architecture");
+        item.ContentType.Should().Be(ContentType.Article);
+        item.PublishedAt.Offset.Should().Be(TimeSpan.Zero);
+        item.Metrics.ReadingTime.Should().Be(8);
+        item.Metrics.Reactions.Should().Be(450);
+        item.Metrics.Comments.Should().Be(25);
+        item.Tags.Should().Equal("programming", "architecture");
+        item.RawPayload.Should().Contain("<id>a1</id>");
     }
 
     [Fact]
@@ -72,13 +92,15 @@ public sealed class ProviderMapperTests
     {
         const string payload = """
         {
-          "items": [
+          "contents": [
             {
               "title": "Missing id",
               "type": "video",
-              "publishedAt": "2026-05-01T00:00:00Z",
-              "views": 10,
-              "likes": 1
+              "published_at": "2026-05-01T00:00:00Z",
+              "metrics": {
+                "views": 10,
+                "likes": 1
+              }
             }
           ]
         }
