@@ -22,6 +22,7 @@ public static class ResultExtensions
             ErrorType.NotFound => StatusCodes.Status404NotFound,
             ErrorType.RateLimited => StatusCodes.Status429TooManyRequests,
             ErrorType.ProviderUnavailable => StatusCodes.Status503ServiceUnavailable,
+            ErrorType.AiProviderFailure => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
         };
 
