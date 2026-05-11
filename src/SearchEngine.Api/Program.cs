@@ -1,8 +1,11 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 using SearchEngine.Application.Contents;
+using SearchEngine.Application.Ai;
 using SearchEngine.Application.Providers;
 using SearchEngine.Domain.Scoring;
+using SearchEngine.Infrastructure.Ai;
 using SearchEngine.Infrastructure.Contents;
 using SearchEngine.Infrastructure.Persistence;
 using SearchEngine.Infrastructure.Providers;
@@ -30,6 +33,16 @@ builder.Services.AddScoped<IContentSearchService, ContentSearchService>();
 builder.Services.AddScoped<IContentDetailsService, ContentDetailsService>();
 builder.Services.AddScoped<IProviderSyncService, ProviderSyncService>();
 builder.Services.AddScoped<IProviderSyncRunQueryService, ProviderSyncRunQueryService>();
+builder.Services.Configure<SemanticSearchOptions>(builder.Configuration.GetSection(SemanticSearchOptions.SectionName));
+builder.Services.AddScoped<ISemanticSearchService>(serviceProvider =>
+{
+    var options = serviceProvider.GetRequiredService<Microsoft.Extensions.Options.IOptions<SemanticSearchOptions>>().Value;
+    var generator = serviceProvider.GetService<IEmbeddingGenerator<string, Embedding<float>>>();
+
+    return options.Enabled && generator is not null
+        ? ActivatorUtilities.CreateInstance<SemanticSearchService>(serviceProvider, generator)
+        : ActivatorUtilities.CreateInstance<NoOpSemanticSearchService>(serviceProvider);
+});
 
 builder.Services.AddHttpClient<JsonProviderClient>(client =>
 {
