@@ -11,6 +11,8 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 - FluentValidation
 - `IMemoryCache`
 - `IHttpClientFactory`
+- `Microsoft.Extensions.Http.Resilience` / Polly tabanlı provider retry, timeout, circuit breaker
+- `System.Threading.RateLimiting` ile provider bazlı istek limiti
 - `Microsoft.Extensions.AI`
 - xUnit, FluentAssertions, WebApplicationFactory, Testcontainers PostgreSQL
 - Swagger/OpenAPI
@@ -46,46 +48,11 @@ Veritabanı kısıtları:
 ## Design Pattern Kullanımı
 
 - Adapter Pattern: `JsonProviderClient` ve `XmlProviderClient`, farklı payload formatlarını `IContentProviderClient` arkasında normalize eder.
-- Strategy Pattern: `VideoScoringStrategy` ve `ArticleScoringStrategy`, content-type bazlı skor hesaplamasını ayırır.
+- Strategy Pattern: `VideoScoringStrategy` ve `ArticleScoringStrategy`, case-study skor formülünün content-type bazlı uygulanmasını ayırır.
 - Result Pattern: Provider, search, sync, details ve AI akışları beklenen hataları exception yerine `Result<T>` ile döndürür.
 - Query Builder / Specification-benzeri yaklaşım: Search filtering, sorting ve pagination kontrollü şekilde compose edilir.
-- Options Pattern: Provider endpoint URL'leri ve AI semantic search ayarları configuration üzerinden yönetilir.
+- Options Pattern: Provider endpoint URL'leri, provider resilience ayarları ve AI semantic search ayarları configuration üzerinden yönetilir.
 - Composition Root: `SearchEngine.Api/Program.cs`, Application kontratlarını Infrastructure implementasyonlarına bağlar.
-
-## Skorlama
-
-Final score:
-
-```text
-FinalScore = (BaseScore * ContentTypeCoefficient) + FreshnessScore + InteractionScore
-```
-
-Video:
-
-```text
-BaseScore = views / 1000 + likes / 100
-ContentTypeCoefficient = 1.5
-InteractionScore = views > 0 ? (likes / views) * 10 : 0
-```
-
-Article:
-
-```text
-BaseScore = reading_time + reactions / 50
-ContentTypeCoefficient = 1.0
-InteractionScore = reading_time > 0 ? (reactions / reading_time) * 5 : 0
-```
-
-`comments` değeri skor formülünü değiştirmez; provider popülerlik sinyali olarak saklanır ve popularity sıralamasına dahil edilir.
-
-Freshness:
-
-```text
-<= 7 gün: +5
-<= 30 gün: +3
-<= 90 gün: +1
-daha eski: +0
-```
 
 ## Result Pattern
 
@@ -167,70 +134,32 @@ Provider HTTP client'ları tam endpoint URL değerlerini configuration üzerinde
 {
   "Providers": {
     "Json": {
-      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1",
+      "RetryCount": 2,
+      "RetryDelayMilliseconds": 200,
+      "TimeoutSeconds": 10,
+      "RequestsPerMinute": 60
     },
     "Xml": {
-      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2",
+      "RetryCount": 2,
+      "RetryDelayMilliseconds": 200,
+      "TimeoutSeconds": 10,
+      "RequestsPerMinute": 60
     }
   }
 }
 ```
+
+Provider HTTP pipeline'ı `IHttpClientFactory` üzerinden kurulur. `Microsoft.Extensions.Http.Resilience` standart resilience handler'ı ile transient `408`, `429`, `5xx` ve network hatalarında retry/timeout/circuit-breaker davranışı uygulanır. Bunun önünde provider bazlı token-bucket limit bulunur; limit dolduğunda provider çağrısı gönderilmeden `429 RateLimited` sonucuna çevrilir.
 
 Environment variable ile override örnekleri:
 
 ```powershell
 $env:Providers__Json__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
 $env:Providers__Xml__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
-```
-
-Beklenen JSON formatı:
-
-```json
-{
-  "contents": [
-    {
-      "id": "v1",
-      "title": "Go Programming Tutorial",
-      "type": "video",
-      "metrics": {
-        "views": 15000,
-        "likes": 1200,
-        "duration": "15:30"
-      },
-      "published_at": "2024-03-15T10:00:00Z",
-      "tags": ["programming", "tutorial"]
-    }
-  ],
-  "pagination": {
-    "total": 150,
-    "page": 1,
-    "per_page": 10
-  }
-}
-```
-
-Beklenen XML formatı:
-
-```xml
-<feed>
-  <items>
-    <item>
-      <id>a1</id>
-      <headline>Clean Architecture in Go</headline>
-      <type>article</type>
-      <stats>
-        <reading_time>8</reading_time>
-        <reactions>450</reactions>
-        <comments>25</comments>
-      </stats>
-      <publication_date>2024-03-14</publication_date>
-      <categories>
-        <category>programming</category>
-        <category>architecture</category>
-      </categories>
-    </item>
-  </items>
-</feed>
+$env:Providers__Json__RequestsPerMinute="60"
+$env:Providers__Xml__RequestsPerMinute="60"
 ```
 
 JSON `tags` ve XML `categories/category` değerleri `Content.Tags` alanına normalize edilir. Arama, başlık ve açıklamaya ek olarak bu tag/category değerleri üzerinde de çalışır. Provider tarihleri UTC olarak normalize edilir.
