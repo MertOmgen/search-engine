@@ -33,6 +33,8 @@ public sealed class DashboardEndpointTests
         html.Should().Contain("Skor");
         html.Should().Contain("#2dc44d");
         html.Should().Contain("#a7e0c0");
+        html.Should().Contain(".content-row:nth-child(even)");
+        html.Should().NotContain("radial-gradient");
         html.Should().Contain("grid-filter");
         html.Should().NotContain(">Provider<");
         html.Should().NotContain(">Published<");

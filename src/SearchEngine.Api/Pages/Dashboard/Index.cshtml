@@ -26,7 +26,7 @@
             --band: #eef8f1;
             --filter: #2dc44d;
             --filter-dark: #188b33;
-            --pattern: #a7e0c0;
+            --zebra: #a7e0c0;
         }
 
         body {
@@ -107,12 +107,10 @@
 
         .content-row {
             background-color: #ffffff;
-            background-image:
-                radial-gradient(ellipse at 18% 18%, var(--pattern) 0 12px, transparent 13px),
-                radial-gradient(ellipse at 72% 28%, var(--pattern) 0 18px, transparent 19px),
-                radial-gradient(ellipse at 38% 78%, var(--pattern) 0 16px, transparent 17px),
-                radial-gradient(ellipse at 88% 72%, var(--pattern) 0 11px, transparent 12px);
-            background-size: 190px 86px;
+        }
+
+        .content-row:nth-child(even) {
+            background-color: var(--zebra);
         }
 
         .score {
