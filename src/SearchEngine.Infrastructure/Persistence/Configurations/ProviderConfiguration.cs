@@ -29,5 +29,23 @@ public sealed class ProviderConfiguration : IEntityTypeConfiguration<Provider>
         builder.Property(provider => provider.BaseUrl)
             .HasMaxLength(1000)
             .IsRequired();
+
+        builder.HasData(
+            new
+            {
+                Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+                Name = "JSON Provider",
+                Code = "json-provider",
+                BaseUrl = "http://localhost:5011/",
+                IsActive = true
+            },
+            new
+            {
+                Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                Name = "XML Provider",
+                Code = "xml-provider",
+                BaseUrl = "http://localhost:5012/",
+                IsActive = true
+            });
     }
 }
