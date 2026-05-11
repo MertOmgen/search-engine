@@ -1,5 +1,6 @@
 using SearchEngine.Application.Providers;
 using SearchEngine.Domain.Common;
+using System.Net;
 
 namespace SearchEngine.Infrastructure.Providers;
 
@@ -26,6 +27,11 @@ public sealed class JsonProviderClient : IContentProviderClient
         {
             var payload = await _httpClient.GetStringAsync(string.Empty, cancellationToken);
             return JsonProviderContentMapper.Map(ProviderCode, payload);
+        }
+        catch (HttpRequestException exception) when (exception.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            return Result.Failure<IReadOnlyList<ProviderContentItem>>(
+                new Error("provider.json_rate_limited", $"JSON provider request was rate limited: {exception.Message}", ErrorType.RateLimited));
         }
         catch (HttpRequestException exception)
         {

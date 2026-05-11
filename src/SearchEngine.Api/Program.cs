@@ -44,14 +44,14 @@ builder.Services.AddScoped<ISemanticSearchService>(serviceProvider =>
         : ActivatorUtilities.CreateInstance<NoOpSemanticSearchService>(serviceProvider);
 });
 
-builder.Services.AddHttpClient<JsonProviderClient>(client =>
-{
-    client.BaseAddress = new Uri(builder.Configuration["Providers:Json:EndpointUrl"] ?? "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1");
-});
-builder.Services.AddHttpClient<XmlProviderClient>(client =>
-{
-    client.BaseAddress = new Uri(builder.Configuration["Providers:Xml:EndpointUrl"] ?? "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2");
-});
+builder.Services.AddProviderHttpClient<JsonProviderClient>(
+    builder.Configuration,
+    "Providers:Json",
+    "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1");
+builder.Services.AddProviderHttpClient<XmlProviderClient>(
+    builder.Configuration,
+    "Providers:Xml",
+    "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2");
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<JsonProviderClient>());
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<XmlProviderClient>());
 

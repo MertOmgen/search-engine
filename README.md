@@ -11,6 +11,8 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 - FluentValidation
 - `IMemoryCache`
 - `IHttpClientFactory`
+- `Microsoft.Extensions.Http.Resilience` / Polly tabanlı provider retry, timeout, circuit breaker
+- `System.Threading.RateLimiting` ile provider bazlı istek limiti
 - `Microsoft.Extensions.AI`
 - xUnit, FluentAssertions, WebApplicationFactory, Testcontainers PostgreSQL
 - Swagger/OpenAPI
@@ -49,7 +51,7 @@ Veritabanı kısıtları:
 - Strategy Pattern: `VideoScoringStrategy` ve `ArticleScoringStrategy`, content-type bazlı skor hesaplamasını ayırır.
 - Result Pattern: Provider, search, sync, details ve AI akışları beklenen hataları exception yerine `Result<T>` ile döndürür.
 - Query Builder / Specification-benzeri yaklaşım: Search filtering, sorting ve pagination kontrollü şekilde compose edilir.
-- Options Pattern: Provider endpoint URL'leri ve AI semantic search ayarları configuration üzerinden yönetilir.
+- Options Pattern: Provider endpoint URL'leri, provider resilience ayarları ve AI semantic search ayarları configuration üzerinden yönetilir.
 - Composition Root: `SearchEngine.Api/Program.cs`, Application kontratlarını Infrastructure implementasyonlarına bağlar.
 
 ## Skorlama
@@ -167,20 +169,32 @@ Provider HTTP client'ları tam endpoint URL değerlerini configuration üzerinde
 {
   "Providers": {
     "Json": {
-      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1",
+      "RetryCount": 2,
+      "RetryDelayMilliseconds": 200,
+      "TimeoutSeconds": 10,
+      "RequestsPerMinute": 60
     },
     "Xml": {
-      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
+      "EndpointUrl": "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2",
+      "RetryCount": 2,
+      "RetryDelayMilliseconds": 200,
+      "TimeoutSeconds": 10,
+      "RequestsPerMinute": 60
     }
   }
 }
 ```
+
+Provider HTTP pipeline'ı `IHttpClientFactory` üzerinden kurulur. `Microsoft.Extensions.Http.Resilience` standart resilience handler'ı ile transient `408`, `429`, `5xx` ve network hatalarında retry/timeout/circuit-breaker davranışı uygulanır. Bunun önünde provider bazlı token-bucket limit bulunur; limit dolduğunda provider çağrısı gönderilmeden `429 RateLimited` sonucuna çevrilir.
 
 Environment variable ile override örnekleri:
 
 ```powershell
 $env:Providers__Json__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1"
 $env:Providers__Xml__EndpointUrl="https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2"
+$env:Providers__Json__RequestsPerMinute="60"
+$env:Providers__Xml__RequestsPerMinute="60"
 ```
 
 Beklenen JSON formatı:
