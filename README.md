@@ -128,6 +128,8 @@ Migration'lar iki aktif provider seed eder:
 - `json-provider`
 - `xml-provider`
 
+Provider sync başlarken bu default provider kayıtları veritabanında eksikse tekrar oluşturulur. Bu davranış, case-study demo ortamında provider kayıtları yanlışlıkla silinse bile bir sonraki sync işleminin mock dataset'leri tekrar çekebilmesini sağlar. Mevcut provider kayıtlarının URL veya aktiflik bilgisi otomatik overwrite edilmez.
+
 Provider HTTP client'ları tam endpoint URL değerlerini configuration üzerinden okur. Varsayılan endpoint'ler WEG mock dataset URL'leridir:
 
 ```json

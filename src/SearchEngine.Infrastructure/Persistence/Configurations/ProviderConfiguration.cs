@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using SearchEngine.Domain.Providers;
+using SearchEngine.Infrastructure.Providers;
 
 namespace SearchEngine.Infrastructure.Persistence.Configurations;
 
@@ -34,17 +35,17 @@ public sealed class ProviderConfiguration : IEntityTypeConfiguration<Provider>
             new
             {
                 Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                Name = "JSON Provider",
-                Code = "json-provider",
-                BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1",
+                Name = DefaultProviderDefinition.Json.Name,
+                Code = DefaultProviderDefinition.Json.Code,
+                BaseUrl = DefaultProviderDefinition.Json.BaseUrl,
                 IsActive = true
             },
             new
             {
                 Id = Guid.Parse("22222222-2222-2222-2222-222222222222"),
-                Name = "XML Provider",
-                Code = "xml-provider",
-                BaseUrl = "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2",
+                Name = DefaultProviderDefinition.Xml.Name,
+                Code = DefaultProviderDefinition.Xml.Code,
+                BaseUrl = DefaultProviderDefinition.Xml.BaseUrl,
                 IsActive = true
             });
     }

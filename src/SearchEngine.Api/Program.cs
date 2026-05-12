@@ -48,11 +48,11 @@ builder.Services.AddSemanticSearch(builder.Configuration);
 builder.Services.AddProviderHttpClient<JsonProviderClient>(
     builder.Configuration,
     "Providers:Json",
-    "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider1");
+    DefaultProviderDefinition.Json.BaseUrl);
 builder.Services.AddProviderHttpClient<XmlProviderClient>(
     builder.Configuration,
     "Providers:Xml",
-    "https://raw.githubusercontent.com/WEG-Technology/mock/refs/heads/main/v2/provider2");
+    DefaultProviderDefinition.Xml.BaseUrl);
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<JsonProviderClient>());
 builder.Services.AddTransient<IContentProviderClient>(serviceProvider => serviceProvider.GetRequiredService<XmlProviderClient>());
 
