@@ -273,7 +273,7 @@ $env:Ai__SemanticSearch__Model="nomic-embed-text-v2-moe"
 
 Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description + tags` metnini `Microsoft.Extensions.AI` üzerinden embed eder. Varsayılan provider `OllamaSharp.OllamaApiClient` ile Ollama'dır. Candidate embedding'ler tek batch çağrıda üretilir, application layer içinde cosine similarity hesaplanır ve sonuçlar semantic score'a göre sıralanır. Eşitlik durumunda final score tie-breaker olarak kullanılır.
 
-Örnek projedeki Qdrant yaklaşımı değerlendirildi; bu case-study içinde ek runtime bağımlılığı oluşturmamak için vektörler şu an request sırasında geçici olarak üretilir. `MaxCandidateCount` değeri embedding maliyetini sınırlayan ana ayardır. AI testleri bilinçli olarak canlı provider çağrısıyla otomasyona alınmadı; deterministic davranış fake embedding generator kullanan testlerle kapsanır.
+Case-study içinde ek runtime bağımlılığı oluşturmamak için vektörler şu an request sırasında geçici olarak üretilir. `MaxCandidateCount` değeri embedding maliyetini sınırlayan ana ayardır. AI testleri bilinçli olarak canlı provider çağrısıyla otomasyona alınmadı.
 
 ## Testler
 
