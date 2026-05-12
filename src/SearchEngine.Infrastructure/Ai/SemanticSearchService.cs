@@ -46,12 +46,17 @@ public sealed class SemanticSearchService : ISemanticSearchService
                 return Result.Success<IReadOnlyList<SemanticSearchResultDto>>([]);
             }
 
-            var queryVector = await _embeddingGenerator.GenerateVectorAsync(request.Query.Trim(), cancellationToken: cancellationToken);
+            var queryEmbeddings = await _embeddingGenerator.GenerateAsync([request.Query.Trim()], cancellationToken: cancellationToken);
+            var queryVector = queryEmbeddings[0].Vector;
+            var candidateEmbeddings = await _embeddingGenerator.GenerateAsync(
+                candidates.Select(candidate => candidate.EmbeddingInput),
+                cancellationToken: cancellationToken);
             var rankedResults = new List<SemanticSearchResultDto>(candidates.Count);
 
-            foreach (var candidate in candidates)
+            for (var index = 0; index < candidates.Count; index++)
             {
-                var candidateVector = await _embeddingGenerator.GenerateVectorAsync(candidate.EmbeddingInput, cancellationToken: cancellationToken);
+                var candidate = candidates[index];
+                var candidateVector = candidateEmbeddings[index].Vector;
                 var semanticScore = CalculateCosineSimilarity(queryVector, candidateVector);
 
                 rankedResults.Add(new SemanticSearchResultDto(
@@ -111,21 +116,36 @@ public sealed class SemanticSearchService : ISemanticSearchService
 
         // The MVP keeps vectors outside the database, so the candidate set is capped before
         // embedding generation to keep manual AI checks predictable and inexpensive.
-        return await (from content in _dbContext.Contents.AsNoTracking()
-                      join provider in _dbContext.Providers.AsNoTracking()
-                          on content.ProviderId equals provider.Id
-                      orderby content.Score.FinalScore descending
-                      select new SemanticSearchCandidate(
-                          content.Id,
-                          provider.Code,
-                          content.ExternalId,
-                          content.Title,
-                          content.ContentType.ToString().ToLowerInvariant(),
-                          content.Score.FinalScore,
-                          content.PublishedAt,
-                          content.Title + Environment.NewLine + content.Description + Environment.NewLine + string.Join(", ", content.Tags)))
+        var rows = await (from content in _dbContext.Contents.AsNoTracking()
+                          join provider in _dbContext.Providers.AsNoTracking()
+                              on content.ProviderId equals provider.Id
+                          orderby content.Score.FinalScore descending
+                          select new
+                          {
+                              Content = content,
+                              ProviderCode = provider.Code
+                          })
             .Take(candidateCount)
             .ToListAsync(cancellationToken);
+
+        return rows
+            // Tags are intentionally read after materialization. Npgsql can map string[]
+            // directly, while EF InMemory is stricter around projecting array properties.
+            .Select(row => new SemanticSearchCandidate(
+                row.Content.Id,
+                row.ProviderCode,
+                row.Content.ExternalId,
+                row.Content.Title,
+                row.Content.ContentType.ToString().ToLowerInvariant(),
+                row.Content.Score.FinalScore,
+                row.Content.PublishedAt,
+                BuildEmbeddingInput(row.Content.Title, row.Content.Description, row.Content.Tags)))
+            .ToList();
+    }
+
+    private static string BuildEmbeddingInput(string title, string description, IEnumerable<string> tags)
+    {
+        return title + Environment.NewLine + description + Environment.NewLine + string.Join(", ", tags);
     }
 
     private static double CalculateCosineSimilarity(ReadOnlyMemory<float> left, ReadOnlyMemory<float> right)
@@ -170,4 +190,5 @@ public sealed class SemanticSearchService : ISemanticSearchService
         decimal FinalScore,
         DateTimeOffset PublishedAt,
         string EmbeddingInput);
+
 }
