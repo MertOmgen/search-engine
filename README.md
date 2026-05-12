@@ -13,7 +13,7 @@ Provider item kimliği `ProviderId + ExternalId` olarak ele alınır. Aynı `Ext
 - `IHttpClientFactory`
 - `Microsoft.Extensions.Http.Resilience` / Polly tabanlı provider retry, timeout, circuit breaker
 - `System.Threading.RateLimiting` ile provider bazlı istek limiti
-- `Microsoft.Extensions.AI`
+- `Microsoft.Extensions.AI`, `OllamaSharp`
 - xUnit, FluentAssertions, WebApplicationFactory, Testcontainers PostgreSQL
 - Swagger/OpenAPI
 
@@ -227,6 +227,10 @@ AI opsiyoneldir ve varsayılan olarak kapalıdır:
   "Ai": {
     "SemanticSearch": {
       "Enabled": false,
+      "Provider": "Ollama",
+      "EndpointUrl": "http://localhost:11434",
+      "Model": "nomic-embed-text-v2-moe",
+      "VectorSize": 768,
       "DefaultTake": 5,
       "MaxTake": 20,
       "MaxCandidateCount": 100
@@ -247,11 +251,27 @@ Beklenen kapalı durum sonucu: HTTP 503 ve `ai.semantic_search_unavailable`.
 
 Semantic search'i aktif etmek için:
 
-1. `Ai:SemanticSearch:Enabled` değerini `true` yapın.
-2. `Program.cs` içinde `Microsoft.Extensions.AI` uyumlu bir `IEmbeddingGenerator<string, Embedding<float>>` register edin.
-3. `POST /api/ai/semantic-search` endpoint'ini tekrar çalıştırın.
+1. Ollama servisinin çalıştığından emin olun.
+2. Embedding modelini indirin:
 
-Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description + tags` metnini embed eder, application layer içinde cosine similarity hesaplar ve sonuçları semantic score'a göre sıralar. Eşitlik durumunda final score tie-breaker olarak kullanılır. AI testleri bilinçli olarak otomasyona alınmadı; deterministic davranış unit ve integration testlerle kapsanır.
+```powershell
+ollama pull nomic-embed-text-v2-moe
+```
+
+3. Semantic search ayarlarını açın:
+
+```powershell
+$env:Ai__SemanticSearch__Enabled="true"
+$env:Ai__SemanticSearch__Provider="Ollama"
+$env:Ai__SemanticSearch__EndpointUrl="http://localhost:11434"
+$env:Ai__SemanticSearch__Model="nomic-embed-text-v2-moe"
+```
+
+4. `POST /api/ai/semantic-search` endpoint'ini tekrar çalıştırın.
+
+Semantic search implementasyonu kullanıcı query'sini ve candidate `title + description + tags` metnini `Microsoft.Extensions.AI` üzerinden embed eder. Varsayılan provider `OllamaSharp.OllamaApiClient` ile Ollama'dır. Candidate embedding'ler tek batch çağrıda üretilir, application layer içinde cosine similarity hesaplanır ve sonuçlar semantic score'a göre sıralanır. Eşitlik durumunda final score tie-breaker olarak kullanılır.
+
+Örnek projedeki Qdrant yaklaşımı değerlendirildi; bu case-study içinde ek runtime bağımlılığı oluşturmamak için vektörler şu an request sırasında geçici olarak üretilir. `MaxCandidateCount` değeri embedding maliyetini sınırlayan ana ayardır. AI testleri bilinçli olarak canlı provider çağrısıyla otomasyona alınmadı; deterministic davranış fake embedding generator kullanan testlerle kapsanır.
 
 ## Testler
 
