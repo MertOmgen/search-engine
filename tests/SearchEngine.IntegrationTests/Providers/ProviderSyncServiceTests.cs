@@ -99,6 +99,28 @@ public sealed class ProviderSyncServiceTests
         searchCache.InvalidateCount.Should().Be(1);
     }
 
+    [Fact]
+    public async Task SyncAsync_ShouldRecreateMissingDefaultProviderBeforeFetchingContent()
+    {
+        await using var dbContext = CreateDbContext();
+        var client = new FakeProviderClient(
+            "json-provider",
+            Result.Success<IReadOnlyList<ProviderContentItem>>(
+            [
+                CreateItem("json-provider", "video-1", "First title")
+            ]));
+        var service = CreateService(dbContext, client);
+
+        var result = await service.SyncAsync(CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TotalProviders.Should().Be(1);
+        dbContext.Providers.Should().ContainSingle(provider => provider.Code == "json-provider");
+        var restoredProvider = dbContext.Providers.Single(provider => provider.Code == "json-provider");
+        restoredProvider.BaseUrl.Should().Be(DefaultProviderDefinition.Json.BaseUrl);
+        dbContext.Contents.Should().ContainSingle(content => content.ProviderId == restoredProvider.Id && content.ExternalId == "video-1");
+    }
+
     private static ProviderSyncService CreateService(SearchEngineDbContext dbContext, IContentProviderClient client, ISearchResultCache? searchCache = null)
     {
         var scoringService = new ContentScoringService(

@@ -35,6 +35,8 @@ public sealed class ProviderSyncService : IProviderSyncService
     /// <inheritdoc />
     public async Task<Result<ProviderSyncSummaryDto>> SyncAsync(CancellationToken cancellationToken)
     {
+        await EnsureDefaultProvidersAsync(cancellationToken);
+
         var providers = await _dbContext.Providers
             .AsNoTracking()
             .Where(provider => provider.IsActive)
@@ -107,6 +109,32 @@ public sealed class ProviderSyncService : IProviderSyncService
             totalItems,
             succeededItems,
             failedItems));
+    }
+
+    private async Task EnsureDefaultProvidersAsync(CancellationToken cancellationToken)
+    {
+        var existingCodes = await _dbContext.Providers
+            .AsNoTracking()
+            .Select(provider => provider.Code)
+            .ToListAsync(cancellationToken);
+        var existingCodeSet = existingCodes.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var addedDefaultProvider = false;
+
+        foreach (var defaultProvider in DefaultProviderDefinition.All)
+        {
+            if (existingCodeSet.Contains(defaultProvider.Code) || !_clients.ContainsKey(defaultProvider.Code))
+            {
+                continue;
+            }
+
+            _dbContext.Providers.Add(new Provider(defaultProvider.Name, defaultProvider.Code, defaultProvider.BaseUrl));
+            addedDefaultProvider = true;
+        }
+
+        if (addedDefaultProvider)
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        }
     }
 
     private async Task UpsertContentAsync(Provider provider, ProviderContentItem item, ContentScore score, CancellationToken cancellationToken)
