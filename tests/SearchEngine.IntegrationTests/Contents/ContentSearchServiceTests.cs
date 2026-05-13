@@ -52,6 +52,25 @@ public sealed class ContentSearchServiceTests
     }
 
     [Fact]
+    public async Task SearchAsync_ShouldMatchEveryKeywordTokenAcrossTitleDescriptionAndTags()
+    {
+        await using var dbContext = CreateDbContext();
+        var provider = new Provider("JSON Provider", "json-provider", "https://provider.test");
+        dbContext.Providers.Add(provider);
+        dbContext.Contents.Add(CreateContent(provider.Id, "go-api", "Building RESTful APIs with Go", ContentType.Video, 60m, ["programming", "api", "rest"]));
+        dbContext.Contents.Add(CreateContent(provider.Id, "go-only", "Advanced Go Concurrency Patterns", ContentType.Video, 90m, ["programming", "concurrency"]));
+        dbContext.Contents.Add(CreateContent(provider.Id, "api-only", "REST API Design", ContentType.Video, 80m, ["api", "rest"]));
+        await dbContext.SaveChangesAsync();
+        var service = CreateService(dbContext);
+
+        var result = await service.SearchAsync(new SearchContentsRequest("go api", null, "relevance", "desc", 1, 10), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.TotalCount.Should().Be(1);
+        result.Value.Items.Single().ExternalId.Should().Be("go-api");
+    }
+
+    [Fact]
     public async Task SearchAsync_ShouldApplyPagination()
     {
         await using var dbContext = CreateDbContext();
