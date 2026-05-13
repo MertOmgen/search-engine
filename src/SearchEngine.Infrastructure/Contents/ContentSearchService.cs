@@ -54,13 +54,19 @@ public sealed class ContentSearchService : IContentSearchService
 
         var normalizedKeyword = request.Query?.Trim().ToLowerInvariant();
         var keywordTokens = Tokenize(normalizedKeyword);
-        if (!string.IsNullOrWhiteSpace(normalizedKeyword))
+        if (keywordTokens.Count > 0)
         {
-            // Keep the database predicate provider-translatable; detailed token scoring happens in memory below.
-            query = query.Where(row =>
-                row.Content.Title.ToLower().Contains(normalizedKeyword) ||
-                row.Content.Description.ToLower().Contains(normalizedKeyword) ||
-                row.Content.TagsText.Contains(normalizedKeyword));
+            // Multi-word searches should behave like keyword search, not exact phrase search.
+            // Applying every token as a translatable predicate keeps pagination counts correct
+            // while still allowing tokens to match across title, description, and tags.
+            foreach (var keywordToken in keywordTokens)
+            {
+                var token = keywordToken.ToLowerInvariant();
+                query = query.Where(row =>
+                    row.Content.Title.ToLower().Contains(token) ||
+                    row.Content.Description.ToLower().Contains(token) ||
+                    row.Content.TagsText.Contains(token));
+            }
         }
 
         query = request.Type?.Trim().ToLowerInvariant() switch
