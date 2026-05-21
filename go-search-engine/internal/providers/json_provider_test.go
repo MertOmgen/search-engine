@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -114,6 +115,49 @@ func TestJSONClientFetchMapsSuccessResponse(t *testing.T) {
 	wantPublishedAt := time.Date(2026, time.May, 11, 21, 0, 0, 0, time.UTC)
 	if !items[0].PublishedAt.Equal(wantPublishedAt) || items[0].PublishedAt.Location() != time.UTC {
 		t.Errorf("PublishedAt = %v, want UTC %v", items[0].PublishedAt, wantPublishedAt)
+	}
+}
+
+func TestJSONClientFetchRetriesStalledSuccessBody(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+		  "contents": [
+		    {
+		      "id": "json-retry",
+		      "title": "Retried JSON",
+		      "type": "text",
+		      "published_at": "2026-05-21T00:00:00Z"
+		    }
+		  ]
+		}`))
+	}))
+	defer server.Close()
+
+	client := NewJSONClient("json-provider", server.URL, NewProviderHTTPClient(ProviderHTTPOptions{
+		Timeout:           20 * time.Millisecond,
+		RetryCount:        1,
+		RequestsPerMinute: 10,
+	}))
+	items, err := client.Fetch(context.Background())
+	if err != nil {
+		t.Fatalf("Fetch returned error: %v", err)
+	}
+
+	if len(items) != 1 || items[0].ExternalID != "json-retry" {
+		t.Errorf("Fetch items = %+v, want retried JSON item", items)
+	}
+	if attempts.Load() != 2 {
+		t.Errorf("attempts = %d, want stalled body retry", attempts.Load())
 	}
 }
 

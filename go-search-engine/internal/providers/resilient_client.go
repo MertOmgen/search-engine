@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -58,6 +59,12 @@ func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response,
 
 		currentRequest, cancel := withAttemptTimeout(currentRequest, t.attemptTimeout)
 		lastResponse, lastErr = t.next.RoundTrip(currentRequest)
+		if lastErr == nil {
+			if err := bufferSuccessfulResponse(lastResponse); err != nil {
+				lastResponse = nil
+				lastErr = err
+			}
+		}
 		if !transientProviderResult(lastResponse, lastErr) || attempt == t.retryCount {
 			cancelResponseOnClose(lastResponse, cancel)
 			return lastResponse, lastErr
@@ -75,6 +82,21 @@ func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response,
 	}
 
 	return lastResponse, lastErr
+}
+
+func bufferSuccessfulResponse(response *http.Response) error {
+	if response == nil || response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
+		return nil
+	}
+
+	payload, err := io.ReadAll(response.Body)
+	response.Body.Close()
+	if err != nil {
+		return err
+	}
+
+	response.Body = io.NopCloser(bytes.NewReader(payload))
+	return nil
 }
 
 func retryRequest(request *http.Request, attempt int) (*http.Request, error) {
