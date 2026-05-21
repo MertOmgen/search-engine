@@ -47,6 +47,37 @@ func TestProviderHTTPClientRetriesTransientStatus(t *testing.T) {
 	}
 }
 
+func TestProviderHTTPClientRetriesAttemptTimeout(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if attempts.Add(1) == 1 {
+			<-r.Context().Done()
+			return
+		}
+
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	client := NewProviderHTTPClient(ProviderHTTPOptions{
+		Timeout:           20 * time.Millisecond,
+		RetryCount:        1,
+		RequestsPerMinute: 10,
+	})
+	response, err := client.Get(server.URL)
+	if err != nil {
+		t.Fatalf("Get returned error: %v", err)
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode != http.StatusOK {
+		t.Errorf("response status = %s, want 200 OK", response.Status)
+	}
+	if attempts.Load() != 2 {
+		t.Errorf("attempts = %d, want timeout retry", attempts.Load())
+	}
+}
+
 func TestProviderHTTPClientReturnsRateLimitedWhenLocalBudgetIsExhausted(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

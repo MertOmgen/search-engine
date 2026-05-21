@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -125,5 +126,20 @@ func TestXMLClientFetchMapsSuccessResponse(t *testing.T) {
 	}
 	if len(items) != 1 || items[0].ExternalID != "xml-fetch" || items[0].Type != domain.Article {
 		t.Errorf("Fetch items = %+v, want normalized text article", items)
+	}
+}
+
+func TestXMLClientFetchWrapsMalformedPayload(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		_, _ = w.Write([]byte(`<feed><items><item>`))
+	}))
+	defer server.Close()
+
+	client := NewXMLClient("xml-provider", server.URL, server.Client())
+	_, err := client.Fetch(context.Background())
+
+	if !errors.Is(err, domain.ErrProviderUnavailable) {
+		t.Fatalf("Fetch error = %v, want ErrProviderUnavailable", err)
 	}
 }

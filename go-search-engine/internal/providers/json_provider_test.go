@@ -117,6 +117,21 @@ func TestJSONClientFetchMapsSuccessResponse(t *testing.T) {
 	}
 }
 
+func TestJSONClientFetchWrapsMissingContentsEnvelope(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[]}`))
+	}))
+	defer server.Close()
+
+	client := NewJSONClient("json-provider", server.URL, server.Client())
+	_, err := client.Fetch(context.Background())
+
+	if !errors.Is(err, domain.ErrProviderUnavailable) {
+		t.Fatalf("Fetch error = %v, want ErrProviderUnavailable", err)
+	}
+}
+
 func TestJSONClientFetchWrapsUnavailableStatus(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "offline", http.StatusServiceUnavailable)
@@ -128,5 +143,44 @@ func TestJSONClientFetchWrapsUnavailableStatus(t *testing.T) {
 
 	if !errors.Is(err, domain.ErrProviderUnavailable) {
 		t.Fatalf("Fetch error = %v, want ErrProviderUnavailable", err)
+	}
+}
+
+func TestJSONClientFetchPreservesCallerCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	client := NewJSONClient("json-provider", "http://provider.test", http.DefaultClient)
+	_, err := client.Fetch(ctx)
+
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Fetch error = %v, want context.Canceled", err)
+	}
+	if errors.Is(err, domain.ErrProviderUnavailable) {
+		t.Fatalf("Fetch error = %v, do not want ErrProviderUnavailable", err)
+	}
+}
+
+func TestJSONClientFetchPreservesCallerDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+
+	client := NewJSONClient("json-provider", server.URL, NewProviderHTTPClient(ProviderHTTPOptions{
+		Timeout:           time.Second,
+		RetryCount:        1,
+		RequestsPerMinute: 10,
+	}))
+	_, err := client.Fetch(ctx)
+
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Fetch error = %v, want context.DeadlineExceeded", err)
+	}
+	if errors.Is(err, domain.ErrProviderUnavailable) {
+		t.Fatalf("Fetch error = %v, do not want ErrProviderUnavailable", err)
 	}
 }

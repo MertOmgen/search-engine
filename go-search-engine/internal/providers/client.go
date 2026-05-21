@@ -28,8 +28,11 @@ func getProviderPayload(ctx context.Context, client *http.Client, url, code stri
 		if errors.Is(err, domain.ErrRateLimited) {
 			return nil, fmt.Errorf("%s provider request: %w", code, domain.ErrRateLimited)
 		}
+		if callerContextFailed(ctx, err) {
+			return nil, fmt.Errorf("%s provider request: %w", code, err)
+		}
 
-		return nil, fmt.Errorf("%s provider request: %w: %v", code, domain.ErrProviderUnavailable, err)
+		return nil, fmt.Errorf("%s provider request: %w: %w", code, domain.ErrProviderUnavailable, err)
 	}
 	defer response.Body.Close()
 
@@ -43,8 +46,16 @@ func getProviderPayload(ctx context.Context, client *http.Client, url, code stri
 
 	payload, err := io.ReadAll(response.Body)
 	if err != nil {
-		return nil, fmt.Errorf("%s provider response body: %w: %v", code, domain.ErrProviderUnavailable, err)
+		if callerContextFailed(ctx, err) {
+			return nil, fmt.Errorf("%s provider response body: %w", code, err)
+		}
+
+		return nil, fmt.Errorf("%s provider response body: %w: %w", code, domain.ErrProviderUnavailable, err)
 	}
 
 	return payload, nil
+}
+
+func callerContextFailed(ctx context.Context, err error) bool {
+	return ctx.Err() != nil && errors.Is(err, ctx.Err())
 }

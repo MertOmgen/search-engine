@@ -1,6 +1,7 @@
 package providers
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,19 +27,20 @@ func NewProviderHTTPClient(options ProviderHTTPOptions) *http.Client {
 	}
 
 	return &http.Client{
-		Timeout: options.Timeout,
 		Transport: &providerRoundTripper{
-			next:       http.DefaultTransport,
-			retryCount: retryCount,
-			budget:     newProviderBudget(options.RequestsPerMinute),
+			next:           http.DefaultTransport,
+			attemptTimeout: options.Timeout,
+			retryCount:     retryCount,
+			budget:         newProviderBudget(options.RequestsPerMinute),
 		},
 	}
 }
 
 type providerRoundTripper struct {
-	next       http.RoundTripper
-	retryCount int
-	budget     *providerBudget
+	next           http.RoundTripper
+	attemptTimeout time.Duration
+	retryCount     int
+	budget         *providerBudget
 }
 
 func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -54,8 +56,10 @@ func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response,
 			return nil, fmt.Errorf("provider request budget exhausted: %w", domain.ErrRateLimited)
 		}
 
+		currentRequest, cancel := withAttemptTimeout(currentRequest, t.attemptTimeout)
 		lastResponse, lastErr = t.next.RoundTrip(currentRequest)
 		if !transientProviderResult(lastResponse, lastErr) || attempt == t.retryCount {
+			cancelResponseOnClose(lastResponse, cancel)
 			return lastResponse, lastErr
 		}
 
@@ -63,6 +67,7 @@ func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response,
 			_, _ = io.Copy(io.Discard, lastResponse.Body)
 			lastResponse.Body.Close()
 		}
+		cancel()
 
 		if err := waitForProviderRetry(request); err != nil {
 			return nil, err
@@ -89,6 +94,37 @@ func retryRequest(request *http.Request, attempt int) (*http.Request, error) {
 	cloned := request.Clone(request.Context())
 	cloned.Body = body
 	return cloned, nil
+}
+
+func withAttemptTimeout(request *http.Request, timeout time.Duration) (*http.Request, context.CancelFunc) {
+	if timeout <= 0 {
+		return request, func() {}
+	}
+
+	ctx, cancel := context.WithTimeout(request.Context(), timeout)
+	return request.Clone(ctx), cancel
+}
+
+func cancelResponseOnClose(response *http.Response, cancel context.CancelFunc) {
+	if response == nil {
+		cancel()
+		return
+	}
+
+	response.Body = cancelReadCloser{
+		ReadCloser: response.Body,
+		cancel:     cancel,
+	}
+}
+
+type cancelReadCloser struct {
+	io.ReadCloser
+	cancel context.CancelFunc
+}
+
+func (c cancelReadCloser) Close() error {
+	c.cancel()
+	return c.ReadCloser.Close()
 }
 
 func transientProviderResult(response *http.Response, err error) bool {

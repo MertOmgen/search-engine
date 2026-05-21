@@ -39,11 +39,16 @@ func (c *JSONClient) Fetch(ctx context.Context) ([]domain.ContentInput, error) {
 		return nil, err
 	}
 
-	return mapJSON(c.code, payload)
+	items, err := mapJSON(c.code, payload)
+	if err != nil {
+		return nil, fmt.Errorf("%s provider payload: %w: %w", c.code, domain.ErrProviderUnavailable, err)
+	}
+
+	return items, nil
 }
 
 type jsonFeedDTO struct {
-	Contents []json.RawMessage `json:"contents"`
+	Contents *[]json.RawMessage `json:"contents"`
 }
 
 type jsonContentDTO struct {
@@ -68,9 +73,12 @@ func mapJSON(code string, payload []byte) ([]domain.ContentInput, error) {
 	if err := json.Unmarshal(payload, &feed); err != nil {
 		return nil, fmt.Errorf("parse JSON provider payload: %w", err)
 	}
+	if feed.Contents == nil {
+		return nil, fmt.Errorf("parse JSON provider payload: missing contents")
+	}
 
-	items := make([]domain.ContentInput, 0, len(feed.Contents))
-	for _, raw := range feed.Contents {
+	items := make([]domain.ContentInput, 0, len(*feed.Contents))
+	for _, raw := range *feed.Contents {
 		var dto jsonContentDTO
 		if err := json.Unmarshal(raw, &dto); err != nil {
 			return nil, fmt.Errorf("parse JSON provider item: %w", err)

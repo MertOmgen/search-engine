@@ -41,7 +41,12 @@ func (c *XMLClient) Fetch(ctx context.Context) ([]domain.ContentInput, error) {
 		return nil, err
 	}
 
-	return mapXML(c.code, payload)
+	items, err := mapXML(c.code, payload)
+	if err != nil {
+		return nil, fmt.Errorf("%s provider payload: %w: %w", c.code, domain.ErrProviderUnavailable, err)
+	}
+
+	return items, nil
 }
 
 type xmlContentDTO struct {
