@@ -2,6 +2,7 @@ package sync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -69,6 +70,13 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 	}
 
 	summary := Summary{ProviderCount: len(activeProviders)}
+	contentMutated := false
+	defer func() {
+		if contentMutated {
+			s.cacheInvalidator.Invalidate()
+		}
+	}()
+
 	for _, provider := range activeProviders {
 		run := domain.ProviderSyncRun{
 			ProviderID: provider.ID,
@@ -86,6 +94,9 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 
 		items, err := client.Fetch(ctx)
 		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return Summary{}, fmt.Errorf("fetch content for provider %q: %w", provider.Code, err)
+			}
 			summary.FailedProviders++
 			failRun(&run, s.now(), err.Error())
 			if err := s.saveRun(ctx, run); err != nil {
@@ -105,9 +116,16 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 				continue
 			}
 			if err := s.store.UpsertContent(ctx, provider, item, score); err != nil {
-				return Summary{}, fmt.Errorf("upsert content for provider %q item %q: %w", provider.Code, item.ExternalID, err)
+				run.FailedItems++
+				failure := fmt.Errorf("upsert content for provider %q item %q: %w", provider.Code, item.ExternalID, err)
+				failRun(&run, s.now(), failure.Error())
+				if err := s.saveRun(ctx, run); err != nil {
+					return Summary{}, errors.Join(failure, err)
+				}
+				return Summary{}, failure
 			}
 
+			contentMutated = true
 			run.SucceededItems++
 			summary.SucceededItems++
 		}
@@ -119,7 +137,9 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 		}
 	}
 
-	s.cacheInvalidator.Invalidate()
+	if !contentMutated {
+		s.cacheInvalidator.Invalidate()
+	}
 	return summary, nil
 }
 

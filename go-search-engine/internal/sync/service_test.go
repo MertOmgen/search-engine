@@ -3,7 +3,9 @@ package sync
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -151,6 +153,191 @@ func TestSyncRecordsFailedProviderRun(t *testing.T) {
 	}
 }
 
+func TestSyncContinuesAfterFailedProvider(t *testing.T) {
+	failedProvider := domain.Provider{
+		ID:       "provider-1",
+		Code:     "unavailable-provider",
+		IsActive: true,
+	}
+	successfulProvider := domain.Provider{
+		ID:       "provider-2",
+		Code:     "json-provider",
+		IsActive: true,
+	}
+	item := domain.ContentInput{
+		ProviderCode: successfulProvider.Code,
+		ExternalID:   "video-1",
+		Title:        "Content after outage",
+		Type:         domain.Video,
+		PublishedAt:  time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+		Metrics: domain.ContentMetrics{
+			Views: 1_000,
+			Likes: 50,
+		},
+	}
+	store := &fakeStore{activeProviders: []domain.Provider{failedProvider, successfulProvider}}
+	service := newTestService(store, []providers.Client{
+		&fakeClient{code: failedProvider.Code, fetchErr: errors.New("provider is unavailable")},
+		&fakeClient{code: successfulProvider.Code, items: []domain.ContentInput{item}},
+	}, nil, &fakeInvalidator{})
+
+	summary, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	if len(store.upserts) != 1 || store.upserts[0].provider != successfulProvider {
+		t.Errorf("UpsertContent() calls = %+v, want successful provider item", store.upserts)
+	}
+	if len(store.syncRuns) != 2 {
+		t.Fatalf("SaveSyncRun() calls = %d, want failed and completed runs", len(store.syncRuns))
+	}
+	if store.syncRuns[0].ProviderID != failedProvider.ID || store.syncRuns[0].Status != domain.SyncFailed {
+		t.Errorf("first saved run = %+v, want failed run for %q", store.syncRuns[0], failedProvider.ID)
+	}
+	if store.syncRuns[1].ProviderID != successfulProvider.ID || store.syncRuns[1].Status != domain.SyncCompleted {
+		t.Errorf("second saved run = %+v, want completed run for %q", store.syncRuns[1], successfulProvider.ID)
+	}
+	wantSummary := Summary{
+		ProviderCount:      2,
+		SucceededProviders: 1,
+		FailedProviders:    1,
+		TotalItems:         1,
+		SucceededItems:     1,
+	}
+	if summary != wantSummary {
+		t.Errorf("Run() summary = %+v, want %+v", summary, wantSummary)
+	}
+}
+
+func TestSyncReturnsFetchContextErrors(t *testing.T) {
+	tests := []struct {
+		name     string
+		fetchErr error
+		wantErr  error
+	}{
+		{
+			name:     "canceled",
+			fetchErr: fmt.Errorf("fetch stopped: %w", context.Canceled),
+			wantErr:  context.Canceled,
+		},
+		{
+			name:     "deadline exceeded",
+			fetchErr: fmt.Errorf("fetch stopped: %w", context.DeadlineExceeded),
+			wantErr:  context.DeadlineExceeded,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := domain.Provider{
+				ID:       "provider-1",
+				Code:     "json-provider",
+				IsActive: true,
+			}
+			store := &fakeStore{activeProviders: []domain.Provider{provider}}
+			service := newTestService(store, []providers.Client{
+				&fakeClient{
+					code:     provider.Code,
+					fetchErr: tt.fetchErr,
+				},
+			}, nil, &fakeInvalidator{})
+
+			_, err := service.Run(context.Background())
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Run() error = %v, want %v", err, tt.wantErr)
+			}
+			if len(store.syncRuns) != 0 {
+				t.Errorf("SaveSyncRun() calls = %d, want context error returned without failed run", len(store.syncRuns))
+			}
+		})
+	}
+}
+
+func TestSyncRecordsFailedProviderRunWhenUpsertFails(t *testing.T) {
+	provider := domain.Provider{
+		ID:       "provider-1",
+		Code:     "json-provider",
+		IsActive: true,
+	}
+	item := domain.ContentInput{
+		ProviderCode: provider.Code,
+		ExternalID:   "video-1",
+		Title:        "Write failure",
+		Type:         domain.Video,
+		PublishedAt:  time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+		Metrics: domain.ContentMetrics{
+			Views: 1_000,
+			Likes: 50,
+		},
+	}
+	upsertErr := errors.New("content write failed")
+	store := &fakeStore{
+		activeProviders: []domain.Provider{provider},
+		upsertErr:       upsertErr,
+	}
+	service := newTestService(store, []providers.Client{
+		&fakeClient{code: provider.Code, items: []domain.ContentInput{item}},
+	}, nil, &fakeInvalidator{})
+
+	_, err := service.Run(context.Background())
+	if !errors.Is(err, upsertErr) {
+		t.Fatalf("Run() error = %v, want upsert failure", err)
+	}
+	if len(store.syncRuns) != 1 {
+		t.Fatalf("SaveSyncRun() calls = %d, want failed run", len(store.syncRuns))
+	}
+	run := store.syncRuns[0]
+	if run.ProviderID != provider.ID || run.Status != domain.SyncFailed {
+		t.Errorf("saved run = %+v, want failed run for %q", run, provider.ID)
+	}
+	if run.TotalItems != 1 || run.SucceededItems != 0 || run.FailedItems != 1 {
+		t.Errorf("saved run item counts = %+v, want failed item recorded", run)
+	}
+	if !strings.Contains(run.ErrorMessage, item.ExternalID) || !strings.Contains(run.ErrorMessage, upsertErr.Error()) {
+		t.Errorf("saved run ErrorMessage = %q, want item and upsert error context", run.ErrorMessage)
+	}
+}
+
+func TestSyncInvalidatesCacheAfterSuccessfulUpsertBeforeSaveFailure(t *testing.T) {
+	provider := domain.Provider{
+		ID:       "provider-1",
+		Code:     "json-provider",
+		IsActive: true,
+	}
+	item := domain.ContentInput{
+		ProviderCode: provider.Code,
+		ExternalID:   "video-1",
+		Title:        "Written before save failure",
+		Type:         domain.Video,
+		PublishedAt:  time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+		Metrics: domain.ContentMetrics{
+			Views: 1_000,
+			Likes: 50,
+		},
+	}
+	saveErr := errors.New("sync run write failed")
+	store := &fakeStore{
+		activeProviders: []domain.Provider{provider},
+		saveErr:         saveErr,
+	}
+	invalidator := &fakeInvalidator{}
+	service := newTestService(store, []providers.Client{
+		&fakeClient{code: provider.Code, items: []domain.ContentInput{item}},
+	}, nil, invalidator)
+
+	_, err := service.Run(context.Background())
+	if !errors.Is(err, saveErr) {
+		t.Fatalf("Run() error = %v, want sync run save failure", err)
+	}
+	if len(store.upserts) != 1 {
+		t.Fatalf("UpsertContent() calls = %d, want content written before save failure", len(store.upserts))
+	}
+	if invalidator.calls != 1 {
+		t.Errorf("cache Invalidate() calls = %d, want successful content mutation invalidated", invalidator.calls)
+	}
+}
+
 func newTestService(store Store, clients []providers.Client, defaults []providers.Definition, invalidator *fakeInvalidator) *Service {
 	now := func() time.Time {
 		return time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC)
@@ -165,6 +352,8 @@ type fakeStore struct {
 	activeProviders []domain.Provider
 	upserts         []contentUpsert
 	syncRuns        []domain.ProviderSyncRun
+	upsertErr       error
+	saveErr         error
 }
 
 func (s *fakeStore) EnsureDefaultProviders(_ context.Context, definitions []providers.Definition) error {
@@ -184,12 +373,12 @@ func (s *fakeStore) UpsertContent(_ context.Context, provider domain.Provider, i
 		item:     item,
 		score:    score,
 	})
-	return nil
+	return s.upsertErr
 }
 
 func (s *fakeStore) SaveSyncRun(_ context.Context, run domain.ProviderSyncRun) error {
 	s.syncRuns = append(s.syncRuns, run)
-	return nil
+	return s.saveErr
 }
 
 type contentUpsert struct {
