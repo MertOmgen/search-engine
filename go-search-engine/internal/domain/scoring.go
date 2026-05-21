@@ -23,7 +23,7 @@ func (videoStrategy) Base(metrics ContentMetrics) float64 {
 }
 
 func (videoStrategy) Interaction(metrics ContentMetrics) float64 {
-	if metrics.Views == 0 {
+	if metrics.Views <= 0 {
 		return 0
 	}
 
@@ -41,7 +41,7 @@ func (articleStrategy) Base(metrics ContentMetrics) float64 {
 }
 
 func (articleStrategy) Interaction(metrics ContentMetrics) float64 {
-	if metrics.ReadingTime == 0 {
+	if metrics.ReadingTime <= 0 {
 		return 0
 	}
 
@@ -49,13 +49,13 @@ func (articleStrategy) Interaction(metrics ContentMetrics) float64 {
 }
 
 type ScoreService struct {
-	now        time.Time
+	clock      func() time.Time
 	strategies map[ContentType]scoringStrategy
 }
 
-func NewScoreService(now time.Time) ScoreService {
+func NewScoreService(clock func() time.Time) ScoreService {
 	return ScoreService{
-		now: now,
+		clock: clock,
 		strategies: map[ContentType]scoringStrategy{
 			Video:   videoStrategy{},
 			Article: articleStrategy{},
@@ -69,8 +69,9 @@ func (s ScoreService) Calculate(kind ContentType, metrics ContentMetrics, publis
 		return ContentScore{}, fmt.Errorf("unsupported content type %q: %w", kind, ErrValidation)
 	}
 
+	now := s.clock()
 	base := strategy.Base(metrics)
-	freshness := freshnessScore(s.now, publishedAt)
+	freshness := freshnessScore(now, publishedAt)
 	interaction := strategy.Interaction(metrics)
 
 	return ContentScore{
@@ -78,7 +79,7 @@ func (s ScoreService) Calculate(kind ContentType, metrics ContentMetrics, publis
 		Freshness:   freshness,
 		Interaction: interaction,
 		Final:       base*strategy.Coefficient() + freshness + interaction,
-		ScoredAt:    s.now,
+		ScoredAt:    now,
 	}, nil
 }
 
@@ -88,9 +89,9 @@ func freshnessScore(now time.Time, publishedAt time.Time) float64 {
 	switch {
 	case age <= 7*24*time.Hour:
 		return 5
-	case age <= 31*24*time.Hour:
+	case age <= 30*24*time.Hour:
 		return 3
-	case age <= 93*24*time.Hour:
+	case age <= 90*24*time.Hour:
 		return 1
 	default:
 		return 0
