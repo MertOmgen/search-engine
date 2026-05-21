@@ -116,6 +116,50 @@ func TestSyncUpsertsScoredItemsAndInvalidatesCache(t *testing.T) {
 	}
 }
 
+func TestSyncRecordsScorerRejectedItems(t *testing.T) {
+	provider := domain.Provider{
+		ID:       "provider-1",
+		Code:     "json-provider",
+		IsActive: true,
+	}
+	rejectedItem := domain.ContentInput{
+		ProviderCode: provider.Code,
+		ExternalID:   "podcast-1",
+		Title:        "Unsupported content",
+		Type:         "podcast",
+		PublishedAt:  time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+	}
+	store := &fakeStore{activeProviders: []domain.Provider{provider}}
+	service := newTestService(store, []providers.Client{
+		&fakeClient{code: provider.Code, items: []domain.ContentInput{rejectedItem}},
+	}, nil, &fakeInvalidator{})
+
+	summary, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	if len(store.upserts) != 0 {
+		t.Errorf("UpsertContent() calls = %d, want scorer-rejected item skipped", len(store.upserts))
+	}
+	if len(store.syncRuns) != 1 {
+		t.Fatalf("SaveSyncRun() calls = %d, want completed run", len(store.syncRuns))
+	}
+	run := store.syncRuns[0]
+	if run.Status != domain.SyncCompleted || run.TotalItems != 1 || run.SucceededItems != 0 || run.FailedItems != 1 {
+		t.Errorf("saved run = %+v, want completed run with one scorer rejection", run)
+	}
+	wantSummary := Summary{
+		ProviderCount:      1,
+		SucceededProviders: 1,
+		TotalItems:         1,
+		FailedItems:        1,
+	}
+	if summary != wantSummary {
+		t.Errorf("Run() summary = %+v, want %+v", summary, wantSummary)
+	}
+}
+
 func TestSyncRecordsFailedProviderRun(t *testing.T) {
 	now := time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC)
 	provider := domain.Provider{
@@ -210,21 +254,99 @@ func TestSyncContinuesAfterFailedProvider(t *testing.T) {
 	}
 }
 
+func TestSyncContinuesAfterProviderFetchTimeoutWithActiveCallerContext(t *testing.T) {
+	timedOutProvider := domain.Provider{
+		ID:       "provider-1",
+		Code:     "timed-out-provider",
+		IsActive: true,
+	}
+	successfulProvider := domain.Provider{
+		ID:       "provider-2",
+		Code:     "json-provider",
+		IsActive: true,
+	}
+	item := domain.ContentInput{
+		ProviderCode: successfulProvider.Code,
+		ExternalID:   "video-1",
+		Title:        "Content after provider timeout",
+		Type:         domain.Video,
+		PublishedAt:  time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+		Metrics: domain.ContentMetrics{
+			Views: 1_000,
+			Likes: 50,
+		},
+	}
+	fetchErr := fmt.Errorf(
+		"provider timeout: %w: %w",
+		domain.ErrProviderUnavailable,
+		context.DeadlineExceeded,
+	)
+	store := &fakeStore{activeProviders: []domain.Provider{timedOutProvider, successfulProvider}}
+	service := newTestService(store, []providers.Client{
+		&fakeClient{code: timedOutProvider.Code, fetchErr: fetchErr},
+		&fakeClient{code: successfulProvider.Code, items: []domain.ContentInput{item}},
+	}, nil, &fakeInvalidator{})
+
+	summary, err := service.Run(context.Background())
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+
+	if len(store.upserts) != 1 || store.upserts[0].provider != successfulProvider {
+		t.Errorf("UpsertContent() calls = %+v, want later provider item", store.upserts)
+	}
+	if len(store.syncRuns) != 2 {
+		t.Fatalf("SaveSyncRun() calls = %d, want failed and completed runs", len(store.syncRuns))
+	}
+	if store.syncRuns[0].ProviderID != timedOutProvider.ID || store.syncRuns[0].Status != domain.SyncFailed {
+		t.Errorf("first saved run = %+v, want failed run for %q", store.syncRuns[0], timedOutProvider.ID)
+	}
+	if store.syncRuns[0].ErrorMessage != fetchErr.Error() {
+		t.Errorf("first saved run error = %q, want %q", store.syncRuns[0].ErrorMessage, fetchErr)
+	}
+	if store.syncRuns[1].ProviderID != successfulProvider.ID || store.syncRuns[1].Status != domain.SyncCompleted {
+		t.Errorf("second saved run = %+v, want completed run for %q", store.syncRuns[1], successfulProvider.ID)
+	}
+	wantSummary := Summary{
+		ProviderCount:      2,
+		SucceededProviders: 1,
+		FailedProviders:    1,
+		TotalItems:         1,
+		SucceededItems:     1,
+	}
+	if summary != wantSummary {
+		t.Errorf("Run() summary = %+v, want %+v", summary, wantSummary)
+	}
+}
+
 func TestSyncReturnsFetchContextErrors(t *testing.T) {
 	tests := []struct {
-		name     string
-		fetchErr error
-		wantErr  error
+		name       string
+		fetchErr   error
+		runContext func(t *testing.T) context.Context
+		wantErr    error
 	}{
 		{
 			name:     "canceled",
 			fetchErr: fmt.Errorf("fetch stopped: %w", context.Canceled),
-			wantErr:  context.Canceled,
+			runContext: func(t *testing.T) context.Context {
+				t.Helper()
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx
+			},
+			wantErr: context.Canceled,
 		},
 		{
 			name:     "deadline exceeded",
 			fetchErr: fmt.Errorf("fetch stopped: %w", context.DeadlineExceeded),
-			wantErr:  context.DeadlineExceeded,
+			runContext: func(t *testing.T) context.Context {
+				t.Helper()
+				ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+				t.Cleanup(cancel)
+				return ctx
+			},
+			wantErr: context.DeadlineExceeded,
 		},
 	}
 
@@ -243,7 +365,7 @@ func TestSyncReturnsFetchContextErrors(t *testing.T) {
 				},
 			}, nil, &fakeInvalidator{})
 
-			_, err := service.Run(context.Background())
+			_, err := service.Run(tt.runContext(t))
 			if !errors.Is(err, tt.wantErr) {
 				t.Fatalf("Run() error = %v, want %v", err, tt.wantErr)
 			}

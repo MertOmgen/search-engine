@@ -94,7 +94,7 @@ func (s *Service) Run(ctx context.Context) (Summary, error) {
 
 		items, err := client.Fetch(ctx)
 		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			if ctx.Err() != nil {
 				return Summary{}, fmt.Errorf("fetch content for provider %q: %w", provider.Code, err)
 			}
 			summary.FailedProviders++
