@@ -103,16 +103,17 @@ func (s *Store) Search(ctx context.Context, request content.SearchRequest) (cont
 		PageSize: request.PageSize,
 	}
 
-	err := s.pool.QueryRow(ctx, searchCountSQL, tokens, contentType).Scan(&page.TotalCount)
+	err := s.pool.QueryRow(ctx, searchCountSQL, tokens, contentType, request.Query).Scan(&page.TotalCount)
 	if err != nil {
 		return content.Page{}, err
 	}
 
 	rows, err := s.pool.Query(
 		ctx,
-		fmt.Sprintf(searchItemsSQL, searchOrderBy(request.SortBy, request.SortDirection)),
+		fmt.Sprintf(searchItemsSQL, searchOrderBy(request.SortBy, request.SortDirection, len(tokens))),
 		tokens,
 		contentType,
+		request.Query,
 		request.PageSize,
 		offset,
 	)
@@ -209,6 +210,7 @@ func (s *Store) Details(ctx context.Context, id string) (domain.Content, error) 
 const searchFilterSQL = `
 	FROM go_contents c
 	JOIN go_providers p ON p.id = c.provider_id
+	CROSS JOIN (SELECT lower(trim($3::text)) AS query) search_query
 	WHERE ($2 = '' OR c.type = $2)
 		AND NOT EXISTS (
 			SELECT 1
@@ -233,7 +235,7 @@ const searchItemsSQL = `
 		c.tags
 ` + searchFilterSQL + `
 	ORDER BY %s, c.score_final DESC, c.published_at DESC, c.id
-	LIMIT $3 OFFSET $4
+	LIMIT $4 OFFSET $5
 `
 
 func searchTokens(query string) []string {
@@ -251,7 +253,7 @@ func searchType(kind string) string {
 	return kind
 }
 
-func searchOrderBy(sortBy string, sortDirection string) string {
+func searchOrderBy(sortBy string, sortDirection string, tokenCount int) string {
 	direction := "DESC"
 	if strings.EqualFold(strings.TrimSpace(sortDirection), "asc") {
 		direction = "ASC"
@@ -263,6 +265,9 @@ func searchOrderBy(sortBy string, sortDirection string) string {
 	case "publishedat":
 		return "c.published_at " + direction
 	case "relevance":
+		if tokenCount == 0 {
+			return "c.score_final DESC"
+		}
 		return searchRelevanceSQL + " " + direction + ", " + searchPopularitySQL + " DESC"
 	case "finalscore":
 		return "c.score_final " + direction
@@ -274,9 +279,25 @@ func searchOrderBy(sortBy string, sortDirection string) string {
 const searchPopularitySQL = `(c.views + c.likes + c.reactions + c.comments)`
 
 const searchRelevanceSQL = `(
-	SELECT coalesce(sum(
-		(CASE WHEN strpos(lower(c.title), token) > 0 THEN 20 ELSE 0 END) +
-		(CASE WHEN strpos(lower(array_to_string(c.tags, ' ')), token) > 0 THEN 140 ELSE 0 END)
-	), 0)
-	FROM unnest($1::text[]) AS token
+	(CASE WHEN strpos(lower(c.title), search_query.query) > 0 THEN 80 ELSE 0 END) +
+	coalesce((
+		SELECT sum(
+			(CASE WHEN strpos(lower(c.title), token) > 0 THEN 20 ELSE 0 END) +
+			(tag_matches.exact_count * 140) +
+			(tag_matches.partial_count * 70)
+		)
+		FROM unnest($1::text[]) AS token
+		CROSS JOIN LATERAL (
+			SELECT
+				count(*) FILTER (WHERE tag = token) AS exact_count,
+				count(*) FILTER (WHERE tag <> token AND strpos(tag, token) > 0) AS partial_count
+			FROM (
+				SELECT DISTINCT lower(trim(tag_part.value)) AS tag
+				FROM unnest(c.tags) AS raw_tag(value)
+				CROSS JOIN LATERAL regexp_split_to_table(raw_tag.value, ',') AS tag_part(value)
+				WHERE trim(tag_part.value) <> ''
+			) normalized_tags
+		) tag_matches
+	), 0) +
+	(CASE WHEN strpos(lower(c.title), search_query.query) > 0 THEN 20 ELSE 0 END)
 )`

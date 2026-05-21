@@ -214,6 +214,147 @@ func TestSearchRelevanceBreaksTiesByPopularityBeforeFinalScore(t *testing.T) {
 	}
 }
 
+func TestSearchRelevanceWithoutKeywordTokensFallsBackToFinalScore(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	for _, item := range []struct {
+		externalID string
+		score      float64
+		views      int64
+	}{
+		{externalID: "quiet-high-score", score: 100, views: 1},
+		{externalID: "popular-low-score", score: 1, views: 50_000},
+	} {
+		err := store.UpsertContent(ctx, provider, domain.ContentInput{
+			ExternalID:  item.externalID,
+			Title:       "Relevance fallback " + item.externalID,
+			Description: "Sorting notes.",
+			Type:        domain.Video,
+			PublishedAt: time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
+			Metrics:     domain.ContentMetrics{Views: item.views},
+		}, domain.ContentScore{Final: item.score, ScoredAt: time.Now()})
+		if err != nil {
+			t.Fatalf("UpsertContent() %q error = %v", item.externalID, err)
+		}
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:         " , ; ",
+		SortBy:        "relevance",
+		SortDirection: "desc",
+		Page:          1,
+		PageSize:      10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(page.Items) != 2 {
+		t.Fatalf("Search() items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ExternalID != "quiet-high-score" || page.Items[1].ExternalID != "popular-low-score" {
+		t.Errorf("Search() no-token relevance order = %q, %q, want final score order",
+			page.Items[0].ExternalID, page.Items[1].ExternalID)
+	}
+}
+
+func TestSearchRelevanceRanksCommaSeparatedExactTagAbovePartialTag(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	for _, item := range []struct {
+		externalID string
+		tags       []string
+		views      int64
+		score      float64
+	}{
+		{externalID: "exact-tag", tags: []string{"backend, go"}, views: 1, score: 1},
+		{externalID: "partial-tag", tags: []string{"golang"}, views: 50_000, score: 100},
+	} {
+		err := store.UpsertContent(ctx, provider, domain.ContentInput{
+			ExternalID:  item.externalID,
+			Title:       "Classification " + item.externalID,
+			Description: "Search ranking notes.",
+			Type:        domain.Video,
+			PublishedAt: time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
+			Metrics:     domain.ContentMetrics{Views: item.views},
+			Tags:        item.tags,
+		}, domain.ContentScore{Final: item.score, ScoredAt: time.Now()})
+		if err != nil {
+			t.Fatalf("UpsertContent() %q error = %v", item.externalID, err)
+		}
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:         "go",
+		SortBy:        "relevance",
+		SortDirection: "desc",
+		Page:          1,
+		PageSize:      10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(page.Items) != 2 {
+		t.Fatalf("Search() items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ExternalID != "exact-tag" || page.Items[1].ExternalID != "partial-tag" {
+		t.Errorf("Search() tag relevance order = %q, %q, want exact comma-separated tag before partial tag",
+			page.Items[0].ExternalID, page.Items[1].ExternalID)
+	}
+}
+
+func TestSearchRelevanceRanksTitlePhraseAboveSeparateTitleTokens(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	for _, item := range []struct {
+		externalID string
+		title      string
+		views      int64
+		score      float64
+	}{
+		{externalID: "title-phrase", title: "Go SQL Guide", views: 1, score: 1},
+		{externalID: "separate-title-tokens", title: "SQL Patterns in Go", views: 50_000, score: 100},
+	} {
+		err := store.UpsertContent(ctx, provider, domain.ContentInput{
+			ExternalID:  item.externalID,
+			Title:       item.title,
+			Description: "Search ranking notes.",
+			Type:        domain.Video,
+			PublishedAt: time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
+			Metrics:     domain.ContentMetrics{Views: item.views},
+		}, domain.ContentScore{Final: item.score, ScoredAt: time.Now()})
+		if err != nil {
+			t.Fatalf("UpsertContent() %q error = %v", item.externalID, err)
+		}
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:         "go sql",
+		SortBy:        "relevance",
+		SortDirection: "desc",
+		Page:          1,
+		PageSize:      10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(page.Items) != 2 {
+		t.Fatalf("Search() items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ExternalID != "title-phrase" || page.Items[1].ExternalID != "separate-title-tokens" {
+		t.Errorf("Search() title relevance order = %q, %q, want title phrase before separate title tokens",
+			page.Items[0].ExternalID, page.Items[1].ExternalID)
+	}
+}
+
 func TestProviderSyncStorePersistsDefaultsAndRecentRuns(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t, ctx)
