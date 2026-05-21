@@ -64,6 +64,156 @@ func TestSearchMatchesAllQueryTokensAcrossContentFields(t *testing.T) {
 	}
 }
 
+func TestSearchSplitsCommaAndSemicolonQueryTokens(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	err := store.UpsertContent(ctx, provider, domain.ContentInput{
+		ExternalID:  "punctuated-tokens",
+		Title:       "Go query parsing",
+		Description: "SQL search conditions.",
+		Type:        domain.Article,
+		PublishedAt: time.Date(2026, time.May, 20, 12, 0, 0, 0, time.UTC),
+		Tags:        []string{"postgres"},
+	}, domain.ContentScore{Final: 42, ScoredAt: time.Now()})
+	if err != nil {
+		t.Fatalf("UpsertContent() punctuated tokens error = %v", err)
+	}
+
+	err = store.UpsertContent(ctx, provider, domain.ContentInput{
+		ExternalID:  "missing-sql",
+		Title:       "Go query parsing",
+		Description: "Search conditions.",
+		Type:        domain.Article,
+		PublishedAt: time.Date(2026, time.May, 19, 12, 0, 0, 0, time.UTC),
+		Tags:        []string{"postgres"},
+	}, domain.ContentScore{Final: 21, ScoredAt: time.Now()})
+	if err != nil {
+		t.Fatalf("UpsertContent() missing SQL error = %v", err)
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:    "go, postgres; sql",
+		Page:     1,
+		PageSize: 10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if page.TotalCount != 1 || len(page.Items) != 1 {
+		t.Fatalf("Search() page = %+v, want punctuated query to match one item", page)
+	}
+	if page.Items[0].ExternalID != "punctuated-tokens" {
+		t.Errorf("Search() ExternalID = %q, want %q", page.Items[0].ExternalID, "punctuated-tokens")
+	}
+}
+
+func TestSearchRelevanceRanksTagClassificationAboveTitleOnlyMatch(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	for _, item := range []struct {
+		externalID string
+		title      string
+		tags       []string
+		score      float64
+		views      int64
+	}{
+		{externalID: "tag-only", title: "Container Operations", tags: []string{"kubernetes"}, score: 1, views: 1},
+		{externalID: "title-only", title: "Kubernetes Basics", tags: []string{"containers"}, score: 100, views: 1_000},
+	} {
+		err := store.UpsertContent(ctx, provider, domain.ContentInput{
+			ExternalID:  item.externalID,
+			Title:       item.title,
+			Description: "Platform notes.",
+			Type:        domain.Video,
+			PublishedAt: time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
+			Metrics:     domain.ContentMetrics{Views: item.views},
+			Tags:        item.tags,
+		}, domain.ContentScore{Final: item.score, ScoredAt: time.Now()})
+		if err != nil {
+			t.Fatalf("UpsertContent() %q error = %v", item.externalID, err)
+		}
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:         "kubernetes",
+		SortBy:        "relevance",
+		SortDirection: "desc",
+		Page:          1,
+		PageSize:      10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(page.Items) != 2 {
+		t.Fatalf("Search() items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ExternalID != "tag-only" || page.Items[1].ExternalID != "title-only" {
+		t.Errorf("Search() relevance order = %q, %q, want tag classification before title-only match",
+			page.Items[0].ExternalID, page.Items[1].ExternalID)
+	}
+}
+
+func TestSearchRelevanceBreaksTiesByPopularityBeforeFinalScore(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t, ctx)
+	provider := seedProvider(t, ctx, store)
+
+	for _, item := range []struct {
+		externalID string
+		score      float64
+		metrics    domain.ContentMetrics
+	}{
+		{
+			externalID: "popular-low-score",
+			score:      1,
+			metrics:    domain.ContentMetrics{Views: 20_000, Likes: 500},
+		},
+		{
+			externalID: "quiet-high-score",
+			score:      100,
+			metrics:    domain.ContentMetrics{Views: 20, Likes: 1},
+		},
+	} {
+		err := store.UpsertContent(ctx, provider, domain.ContentInput{
+			ExternalID:  item.externalID,
+			Title:       "Container Notes " + item.externalID,
+			Description: "Operations notes.",
+			Type:        domain.Video,
+			PublishedAt: time.Date(2026, time.May, 21, 12, 0, 0, 0, time.UTC),
+			Metrics:     item.metrics,
+			Tags:        []string{"kubernetes"},
+		}, domain.ContentScore{Final: item.score, ScoredAt: time.Now()})
+		if err != nil {
+			t.Fatalf("UpsertContent() %q error = %v", item.externalID, err)
+		}
+	}
+
+	page, err := store.Search(ctx, content.SearchRequest{
+		Query:         "kubernetes",
+		SortBy:        "relevance",
+		SortDirection: "desc",
+		Page:          1,
+		PageSize:      10,
+	})
+	if err != nil {
+		t.Fatalf("Search() error = %v", err)
+	}
+
+	if len(page.Items) != 2 {
+		t.Fatalf("Search() items = %d, want 2", len(page.Items))
+	}
+	if page.Items[0].ExternalID != "popular-low-score" || page.Items[1].ExternalID != "quiet-high-score" {
+		t.Errorf("Search() relevance tie order = %q, %q, want popularity before final score",
+			page.Items[0].ExternalID, page.Items[1].ExternalID)
+	}
+}
+
 func TestProviderSyncStorePersistsDefaultsAndRecentRuns(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t, ctx)
@@ -183,6 +333,11 @@ func TestDetailsReadsUpsertedContentAndClassifiesMissingRows(t *testing.T) {
 	_, err = store.Details(ctx, "00000000-0000-0000-0000-000000000000")
 	if !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("Details() missing error = %v, want ErrNotFound", err)
+	}
+
+	_, err = store.Details(ctx, "not-a-uuid")
+	if !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("Details() malformed ID error = %v, want ErrNotFound", err)
 	}
 }
 

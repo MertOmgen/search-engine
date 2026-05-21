@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/MertOmgen/search-engine/go-search-engine/internal/content"
 	"github.com/MertOmgen/search-engine/go-search-engine/internal/domain"
@@ -144,6 +146,11 @@ func (s *Store) Search(ctx context.Context, request content.SearchRequest) (cont
 }
 
 func (s *Store) Details(ctx context.Context, id string) (domain.Content, error) {
+	var parsedID pgtype.UUID
+	if err := parsedID.Scan(id); err != nil {
+		return domain.Content{}, fmt.Errorf("content %q: %w", id, domain.ErrNotFound)
+	}
+
 	var item domain.Content
 	err := s.pool.QueryRow(ctx, `
 		SELECT
@@ -230,7 +237,9 @@ const searchItemsSQL = `
 `
 
 func searchTokens(query string) []string {
-	return strings.Fields(strings.ToLower(query))
+	return strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+		return unicode.IsSpace(r) || r == ',' || r == ';'
+	})
 }
 
 func searchType(kind string) string {
@@ -254,7 +263,7 @@ func searchOrderBy(sortBy string, sortDirection string) string {
 	case "publishedat":
 		return "c.published_at " + direction
 	case "relevance":
-		return searchRelevanceSQL + " " + direction
+		return searchRelevanceSQL + " " + direction + ", " + searchPopularitySQL + " DESC"
 	case "finalscore":
 		return "c.score_final " + direction
 	default:
@@ -262,11 +271,12 @@ func searchOrderBy(sortBy string, sortDirection string) string {
 	}
 }
 
+const searchPopularitySQL = `(c.views + c.likes + c.reactions + c.comments)`
+
 const searchRelevanceSQL = `(
 	SELECT coalesce(sum(
-		(CASE WHEN strpos(lower(c.title), token) > 0 THEN 4 ELSE 0 END) +
-		(CASE WHEN strpos(lower(array_to_string(c.tags, ' ')), token) > 0 THEN 2 ELSE 0 END) +
-		(CASE WHEN strpos(lower(c.description), token) > 0 THEN 1 ELSE 0 END)
+		(CASE WHEN strpos(lower(c.title), token) > 0 THEN 20 ELSE 0 END) +
+		(CASE WHEN strpos(lower(array_to_string(c.tags, ' ')), token) > 0 THEN 140 ELSE 0 END)
 	), 0)
 	FROM unnest($1::text[]) AS token
 )`
