@@ -21,7 +21,7 @@ type ProviderSyncRun struct {
 	ID             string
 	ProviderID     string
 	StartedAt      time.Time
-	CompletedAt    *time.Time
+	CompletedAt    time.Time
 	Status         SyncStatus
 	TotalItems     int
 	SucceededItems int

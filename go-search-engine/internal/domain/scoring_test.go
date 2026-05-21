@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -52,5 +53,32 @@ func TestScoreServiceCalculateRejectsUnknownContentType(t *testing.T) {
 	_, err := service.Calculate("podcast", ContentMetrics{}, now)
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("Calculate() error = %v, want ErrValidation", err)
+	}
+}
+
+func TestDomainModelPlanContract(t *testing.T) {
+	contentType := reflect.TypeOf(ContentType(""))
+	timeType := reflect.TypeOf(time.Time{})
+
+	inputTypeField, ok := reflect.TypeOf(ContentInput{}).FieldByName("Type")
+	if !ok || inputTypeField.Type != contentType {
+		t.Errorf("ContentInput.Type = %v, want ContentType", inputTypeField.Type)
+	}
+
+	contentTypeFields := reflect.TypeOf(Content{})
+	persistedTypeField, ok := contentTypeFields.FieldByName("Type")
+	if !ok || persistedTypeField.Type != contentType {
+		t.Errorf("Content.Type = %v, want ContentType", persistedTypeField.Type)
+	}
+
+	for _, name := range []string{"CreatedAt", "UpdatedAt"} {
+		if _, ok := contentTypeFields.FieldByName(name); ok {
+			t.Errorf("Content.%s must stay outside the Task 2 contract", name)
+		}
+	}
+
+	completedAtField, ok := reflect.TypeOf(ProviderSyncRun{}).FieldByName("CompletedAt")
+	if !ok || completedAtField.Type != timeType {
+		t.Errorf("ProviderSyncRun.CompletedAt = %v, want time.Time", completedAtField.Type)
 	}
 }

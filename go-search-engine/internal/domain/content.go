@@ -31,7 +31,7 @@ type ContentInput struct {
 	ExternalID   string
 	Title        string
 	Description  string
-	ContentType  ContentType
+	Type         ContentType
 	PublishedAt  time.Time
 	Metrics      ContentMetrics
 	Tags         []string
@@ -44,12 +44,10 @@ type Content struct {
 	ExternalID  string
 	Title       string
 	Description string
-	ContentType ContentType
+	Type        ContentType
 	PublishedAt time.Time
 	Metrics     ContentMetrics
 	Score       ContentScore
 	Tags        []string
 	RawPayload  string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
 }
