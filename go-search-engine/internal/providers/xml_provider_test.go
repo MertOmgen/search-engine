@@ -72,6 +72,31 @@ func TestMapXMLMapsArticleContent(t *testing.T) {
 	}
 }
 
+func TestMapXMLPreservesSourceItemRawPayload(t *testing.T) {
+	const rawItem = `<item provider_id="xml-raw">
+	      <id>raw-1</id>
+	      <headline>Raw XML Payload</headline>
+	      <type>article</type>
+	      <stats><reading_time>4</reading_time><reactions>12</reactions><comments>2</comments></stats>
+	      <publication_date>2026-05-21</publication_date>
+	      <categories><category>raw</category></categories>
+	      <provider_metadata priority="urgent">keep me</provider_metadata>
+	    </item>`
+	payload := []byte(`<feed><items>` + rawItem + `</items></feed>`)
+
+	items, err := mapXML("xml-provider", payload)
+	if err != nil {
+		t.Fatalf("mapXML returned error: %v", err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("mapXML returned %d items, want 1", len(items))
+	}
+
+	if items[0].RawPayload != rawItem {
+		t.Errorf("RawPayload = %q, want source item %q", items[0].RawPayload, rawItem)
+	}
+}
+
 func TestXMLClientFetchMapsSuccessResponse(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/xml")

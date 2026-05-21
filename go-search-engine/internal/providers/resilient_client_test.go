@@ -75,3 +75,30 @@ func TestProviderHTTPClientReturnsRateLimitedWhenLocalBudgetIsExhausted(t *testi
 		t.Errorf("requests = %d, want one request sent", requests.Load())
 	}
 }
+
+func TestProviderHTTPClientStopsRetryWhenAttemptBudgetIsExhausted(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if attempts.Add(1) == 1 {
+			http.Error(w, "retry me", http.StatusInternalServerError)
+			return
+		}
+
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer server.Close()
+
+	client := NewProviderHTTPClient(ProviderHTTPOptions{
+		Timeout:           time.Second,
+		RetryCount:        1,
+		RequestsPerMinute: 1,
+	})
+
+	_, err := client.Get(server.URL)
+	if !errors.Is(err, domain.ErrRateLimited) {
+		t.Fatalf("Get error = %v, want ErrRateLimited before retry attempt", err)
+	}
+	if attempts.Load() != 1 {
+		t.Errorf("attempts = %d, want local budget to stop the retry", attempts.Load())
+	}
+}

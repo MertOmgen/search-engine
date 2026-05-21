@@ -1,9 +1,11 @@
 package providers
 
 import (
+	"bytes"
 	"context"
 	"encoding/xml"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -42,10 +44,6 @@ func (c *XMLClient) Fetch(ctx context.Context) ([]domain.ContentInput, error) {
 	return mapXML(c.code, payload)
 }
 
-type xmlFeedDTO struct {
-	Items []xmlContentDTO `xml:"items>item"`
-}
-
 type xmlContentDTO struct {
 	XMLName         xml.Name    `xml:"item"`
 	ID              string      `xml:"id"`
@@ -65,13 +63,14 @@ type xmlStatsDTO struct {
 }
 
 func mapXML(code string, payload []byte) ([]domain.ContentInput, error) {
-	var feed xmlFeedDTO
-	if err := xml.Unmarshal(payload, &feed); err != nil {
+	sourceItems, err := xmlSourceItems(payload)
+	if err != nil {
 		return nil, fmt.Errorf("parse XML provider payload: %w", err)
 	}
 
-	items := make([]domain.ContentInput, 0, len(feed.Items))
-	for _, dto := range feed.Items {
+	items := make([]domain.ContentInput, 0, len(sourceItems))
+	for _, sourceItem := range sourceItems {
+		dto := sourceItem.content
 		contentType, err := xmlContentType(dto.Type)
 		if err != nil {
 			return nil, err
@@ -80,11 +79,6 @@ func mapXML(code string, payload []byte) ([]domain.ContentInput, error) {
 		publishedAt, err := time.Parse("2006-01-02", dto.PublicationDate)
 		if err != nil {
 			return nil, fmt.Errorf("parse XML provider publication_date: %w", err)
-		}
-
-		raw, err := xml.Marshal(dto)
-		if err != nil {
-			return nil, fmt.Errorf("marshal XML provider item: %w", err)
 		}
 
 		items = append(items, domain.ContentInput{
@@ -102,11 +96,65 @@ func mapXML(code string, payload []byte) ([]domain.ContentInput, error) {
 				Comments:    dto.Stats.Comments,
 			},
 			Tags:       dto.Categories,
-			RawPayload: string(raw),
+			RawPayload: sourceItem.rawPayload,
 		})
 	}
 
 	return items, nil
+}
+
+type xmlSourceItem struct {
+	content    xmlContentDTO
+	rawPayload string
+}
+
+func xmlSourceItems(payload []byte) ([]xmlSourceItem, error) {
+	decoder := xml.NewDecoder(bytes.NewReader(payload))
+	var path []xml.Name
+	var items []xmlSourceItem
+
+	for {
+		itemOffset := decoder.InputOffset()
+		token, err := decoder.Token()
+		if err == io.EOF {
+			return items, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+
+		switch token := token.(type) {
+		case xml.StartElement:
+			path = append(path, token.Name)
+			if token.Name.Local != "item" || !xmlParentIsItems(path) {
+				continue
+			}
+
+			if err := decoder.Skip(); err != nil {
+				return nil, err
+			}
+
+			rawPayload := string(payload[itemOffset:decoder.InputOffset()])
+			var content xmlContentDTO
+			if err := xml.Unmarshal([]byte(rawPayload), &content); err != nil {
+				return nil, err
+			}
+
+			items = append(items, xmlSourceItem{
+				content:    content,
+				rawPayload: rawPayload,
+			})
+			path = path[:len(path)-1]
+		case xml.EndElement:
+			if len(path) != 0 {
+				path = path[:len(path)-1]
+			}
+		}
+	}
+}
+
+func xmlParentIsItems(path []xml.Name) bool {
+	return len(path) > 1 && path[len(path)-2].Local == "items"
 }
 
 func xmlContentType(value string) (domain.ContentType, error) {

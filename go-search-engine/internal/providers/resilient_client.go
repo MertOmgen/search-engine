@@ -42,16 +42,16 @@ type providerRoundTripper struct {
 }
 
 func (t *providerRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
-	if t.budget != nil && !t.budget.take() {
-		return nil, fmt.Errorf("provider request budget exhausted: %w", domain.ErrRateLimited)
-	}
-
 	var lastResponse *http.Response
 	var lastErr error
 	for attempt := 0; attempt <= t.retryCount; attempt++ {
 		currentRequest, err := retryRequest(request, attempt)
 		if err != nil {
 			return nil, err
+		}
+
+		if t.budget != nil && !t.budget.take() {
+			return nil, fmt.Errorf("provider request budget exhausted: %w", domain.ErrRateLimited)
 		}
 
 		lastResponse, lastErr = t.next.RoundTrip(currentRequest)
