@@ -3,8 +3,8 @@ package cache
 import "sync"
 
 type SearchCache interface {
-	Get(string) (any, bool)
-	Set(string, any)
+	Get(string) (any, uint64, bool)
+	Set(string, uint64, any) bool
 	Invalidate()
 }
 
@@ -23,22 +23,25 @@ func NewMemorySearchCache() *MemorySearchCache {
 	return &MemorySearchCache{values: make(map[string]searchCacheEntry)}
 }
 
-func (c *MemorySearchCache) Get(key string) (any, bool) {
+func (c *MemorySearchCache) Get(key string) (any, uint64, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
 	entry, ok := c.values[key]
 	if !ok || entry.generation != c.generation {
-		return nil, false
+		return nil, c.generation, false
 	}
 
-	return entry.value, true
+	return entry.value, c.generation, true
 }
 
-func (c *MemorySearchCache) Set(key string, value any) {
+func (c *MemorySearchCache) Set(key string, generation uint64, value any) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	if generation != c.generation {
+		return false
+	}
 	if c.values == nil {
 		c.values = make(map[string]searchCacheEntry)
 	}
@@ -47,6 +50,8 @@ func (c *MemorySearchCache) Set(key string, value any) {
 		generation: c.generation,
 		value:      value,
 	}
+
+	return true
 }
 
 // Generations let sync invalidate all prior searches without coupling to key shape.

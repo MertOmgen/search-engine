@@ -64,9 +64,10 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (Page, erro
 	}
 
 	key := searchCacheKey(request)
-	if cached, ok := s.cache.Get(key); ok {
+	cached, generation, ok := s.cache.Get(key)
+	if ok {
 		if page, ok := cached.(Page); ok {
-			return page, nil
+			return clonePage(page), nil
 		}
 	}
 
@@ -75,8 +76,9 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (Page, erro
 		return Page{}, err
 	}
 
-	s.cache.Set(key, page)
-	return page, nil
+	snapshot := clonePage(page)
+	s.cache.Set(key, generation, snapshot)
+	return clonePage(snapshot), nil
 }
 
 func (s *Service) Details(ctx context.Context, id string) (domain.Content, error) {
@@ -101,4 +103,15 @@ func searchCacheKey(request SearchRequest) string {
 		request.Page,
 		request.PageSize,
 	)
+}
+
+func clonePage(page Page) Page {
+	cloned := page
+	cloned.Items = append(page.Items[:0:0], page.Items...)
+	for index := range cloned.Items {
+		tags := page.Items[index].Tags
+		cloned.Items[index].Tags = append(tags[:0:0], tags...)
+	}
+
+	return cloned
 }
