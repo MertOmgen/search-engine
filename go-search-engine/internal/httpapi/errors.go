@@ -15,9 +15,14 @@ type problem struct {
 
 func writeError(w http.ResponseWriter, err error) {
 	status, code := errorStatus(err)
+	message := err.Error()
+	if status == http.StatusInternalServerError {
+		message = "internal server error"
+	}
+
 	writeJSON(w, status, problem{
 		Code:    code,
-		Message: err.Error(),
+		Message: message,
 	})
 }
 

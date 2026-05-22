@@ -16,7 +16,7 @@ func (h providerHandler) syncProviders(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, summary)
+	writeJSON(w, http.StatusOK, newSyncSummaryResponse(summary))
 }
 
 func (h providerHandler) syncRuns(w http.ResponseWriter, r *http.Request) {
@@ -32,5 +32,5 @@ func (h providerHandler) syncRuns(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, runs)
+	writeJSON(w, http.StatusOK, newSyncRunResponses(runs))
 }

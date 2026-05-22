@@ -28,7 +28,7 @@ func (h contentHandler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, page)
+	writeJSON(w, http.StatusOK, newSearchPageResponse(page))
 }
 
 func (h contentHandler) details(w http.ResponseWriter, r *http.Request) {
@@ -38,7 +38,7 @@ func (h contentHandler) details(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, item)
+	writeJSON(w, http.StatusOK, newContentResponse(item))
 }
 
 func parseSearchRequest(r *http.Request) (content.SearchRequest, error) {
@@ -52,12 +52,24 @@ func parseSearchRequest(r *http.Request) (content.SearchRequest, error) {
 	if err != nil {
 		return content.SearchRequest{}, err
 	}
+	contentType := query.Get("type")
+	if err := queryEnum(contentType, "type", "", "video", "article", "text"); err != nil {
+		return content.SearchRequest{}, err
+	}
+	sortBy := queryString(query.Get("sortBy"), "finalScore")
+	if err := queryEnum(sortBy, "sortBy", "finalScore", "popularity", "relevance", "publishedAt"); err != nil {
+		return content.SearchRequest{}, err
+	}
+	sortDirection := queryString(query.Get("sortDirection"), "desc")
+	if err := queryEnum(sortDirection, "sortDirection", "asc", "desc"); err != nil {
+		return content.SearchRequest{}, err
+	}
 
 	return content.SearchRequest{
 		Query:         query.Get("q"),
-		Type:          query.Get("type"),
-		SortBy:        queryString(query.Get("sortBy"), "finalScore"),
-		SortDirection: queryString(query.Get("sortDirection"), "desc"),
+		Type:          contentType,
+		SortBy:        sortBy,
+		SortDirection: sortDirection,
 		Page:          page,
 		PageSize:      pageSize,
 	}, nil
@@ -82,4 +94,14 @@ func queryInt(value string, fallback int, name string) (int, error) {
 	}
 
 	return parsed, nil
+}
+
+func queryEnum(value string, name string, supported ...string) error {
+	for _, item := range supported {
+		if value == item {
+			return nil
+		}
+	}
+
+	return fmt.Errorf("unsupported %s %q: %w", name, value, domain.ErrValidation)
 }
