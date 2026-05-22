@@ -145,7 +145,7 @@ package'lari bu module agacinin disindan import etmeyi engeller.
 | `interface` implementasyonu | `implements` bildirimi yoktur. `providers.Client` icin `Code` ve `Fetch` methodlari olan tip interface'i implicit olarak saglar. |
 | Inheritance | Bu kod reuse icin composition kullanir: service'ler store, cache, scorer ve client'lari alan olarak tasir. Base class hiyerarsisi yoktur. |
 | DI container | `cmd/api/main.go` bagimliliklari acikca baglar. Bu manual wiring, hangi concrete tipin hangi interface'e verildigini ogrenme sirasinda gorunur tutar. |
-| `Result<T>` | Beklenen siniflandirma `error` ile akar. Domain sentinel error'lari wrap edilir, `errors.Is` ile `validation`, `not_found`, `rate_limited` veya `provider_unavailable` HTTP sonucuna map edilir. |
+| `Result<T>` | Beklenen siniflandirma `error` ile akar. Domain sentinel error'lari wrap edilir ve use case hatayi boundary'ye tasidiginda `errors.Is` ile HTTP sonucuna map edilir. Provider sync'te feed seviyesindeki hatalar endpoint'i dusurmek yerine sync run ozetine kaydedilir. |
 
 ## Testler
 
