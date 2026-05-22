@@ -239,9 +239,20 @@ const searchItemsSQL = `
 `
 
 func searchTokens(query string) []string {
-	return strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
+	tokens := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool {
 		return unicode.IsSpace(r) || r == ',' || r == ';'
 	})
+	uniqueTokens := make([]string, 0, len(tokens))
+	seen := make(map[string]struct{}, len(tokens))
+	for _, token := range tokens {
+		if _, ok := seen[token]; ok {
+			continue
+		}
+		seen[token] = struct{}{}
+		uniqueTokens = append(uniqueTokens, token)
+	}
+
+	return uniqueTokens
 }
 
 func searchType(kind string) string {

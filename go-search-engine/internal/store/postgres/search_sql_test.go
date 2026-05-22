@@ -110,6 +110,20 @@ func TestSearchSplitsCommaAndSemicolonQueryTokens(t *testing.T) {
 	}
 }
 
+func TestSearchTokensDeduplicateNormalizedKeywords(t *testing.T) {
+	got := searchTokens("Go go,postgres; GO  POSTGRES; api")
+	want := []string{"go", "postgres", "api"}
+
+	if len(got) != len(want) {
+		t.Fatalf("searchTokens() = %v, want %v", got, want)
+	}
+	for index := range want {
+		if got[index] != want[index] {
+			t.Fatalf("searchTokens() = %v, want %v", got, want)
+		}
+	}
+}
+
 func TestSearchRelevanceRanksTagClassificationAboveTitleOnlyMatch(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t, ctx)

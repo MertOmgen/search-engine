@@ -62,6 +62,9 @@ func (s *Service) Search(ctx context.Context, request SearchRequest) (Page, erro
 	if request.PageSize <= 0 {
 		return Page{}, fmt.Errorf("search page size must be greater than zero: %w", domain.ErrValidation)
 	}
+	if request.PageSize > 100 {
+		return Page{}, fmt.Errorf("search page size must not be greater than 100: %w", domain.ErrValidation)
+	}
 
 	key := searchCacheKey(request)
 	cached, generation, ok := s.cache.Get(key)

@@ -25,6 +25,10 @@ func TestServiceSearchValidatesPageAndPageSize(t *testing.T) {
 			name:    "page size",
 			request: SearchRequest{Page: 1, PageSize: 0},
 		},
+		{
+			name:    "page size over limit",
+			request: SearchRequest{Page: 1, PageSize: 101},
+		},
 	}
 
 	for _, tt := range tests {
