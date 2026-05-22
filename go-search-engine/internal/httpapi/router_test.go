@@ -244,6 +244,32 @@ func TestSyncReturnsSummary(t *testing.T) {
 	}
 }
 
+func TestRouterRegistersCaseStudyEndpoints(t *testing.T) {
+	router := NewRouter(&fakeContentService{}, &fakeSyncService{}, &fakeSyncRunReader{}, healthy)
+
+	tests := []struct {
+		name   string
+		method string
+		path   string
+	}{
+		{name: "provider sync", method: http.MethodPost, path: "/api/providers/sync"},
+		{name: "health", method: http.MethodGet, path: "/health"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, test.path, nil)
+			response := httptest.NewRecorder()
+
+			router.ServeHTTP(response, request)
+
+			if response.Code != http.StatusOK {
+				t.Fatalf("%s %s status = %d, want %d", test.method, test.path, response.Code, http.StatusOK)
+			}
+		})
+	}
+}
+
 func TestSyncRunsReturnsExplicitWireFields(t *testing.T) {
 	startedAt := time.Date(2026, time.May, 22, 8, 0, 0, 0, time.UTC)
 	completedAt := startedAt.Add(2 * time.Minute)

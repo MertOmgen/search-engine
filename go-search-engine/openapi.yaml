@@ -1,0 +1,385 @@
+openapi: 3.0.3
+info:
+  title: Go Search Engine API
+  version: 1.0.0
+paths:
+  /api/contents/search:
+    get:
+      summary: Search content
+      parameters:
+        - $ref: "#/components/parameters/SearchQuery"
+        - $ref: "#/components/parameters/ContentTypeFilter"
+        - $ref: "#/components/parameters/SearchSortBy"
+        - $ref: "#/components/parameters/SearchSortDirection"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Matching content page
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchPage"
+        "400":
+          $ref: "#/components/responses/ValidationProblem"
+        "500":
+          $ref: "#/components/responses/InternalProblem"
+  /api/contents/{id}:
+    get:
+      summary: Get content details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Content details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Content"
+        "404":
+          $ref: "#/components/responses/NotFoundProblem"
+        "500":
+          $ref: "#/components/responses/InternalProblem"
+  /api/providers/sync:
+    post:
+      summary: Sync default provider content
+      responses:
+        "200":
+          description: Provider sync summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncSummary"
+        "500":
+          $ref: "#/components/responses/InternalProblem"
+  /api/providers/sync-runs:
+    get:
+      summary: List recent provider sync runs
+      parameters:
+        - $ref: "#/components/parameters/SyncRunLimit"
+      responses:
+        "200":
+          description: Recent provider sync runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SyncRun"
+        "400":
+          $ref: "#/components/responses/ValidationProblem"
+        "500":
+          $ref: "#/components/responses/InternalProblem"
+  /health:
+    get:
+      summary: Check API and database health
+      responses:
+        "200":
+          description: Healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "500":
+          $ref: "#/components/responses/InternalProblem"
+components:
+  parameters:
+    SearchQuery:
+      name: q
+      in: query
+      schema:
+        type: string
+    ContentTypeFilter:
+      name: type
+      in: query
+      schema:
+        type: string
+        enum:
+          - video
+          - article
+          - text
+    SearchSortBy:
+      name: sortBy
+      in: query
+      schema:
+        type: string
+        default: finalScore
+        enum:
+          - finalScore
+          - popularity
+          - relevance
+          - publishedAt
+    SearchSortDirection:
+      name: sortDirection
+      in: query
+      schema:
+        type: string
+        default: desc
+        enum:
+          - asc
+          - desc
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    SyncRunLimit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 20
+  responses:
+    ValidationProblem:
+      description: Query validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    NotFoundProblem:
+      description: Requested content was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    InternalProblem:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    SearchPage:
+      type: object
+      required:
+        - items
+        - page
+        - pageSize
+        - totalCount
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchItem"
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        totalCount:
+          type: integer
+    SearchItem:
+      type: object
+      required:
+        - id
+        - providerCode
+        - externalId
+        - title
+        - type
+        - finalScore
+        - publishedAt
+        - tags
+      properties:
+        id:
+          type: string
+        providerCode:
+          type: string
+        externalId:
+          type: string
+        title:
+          type: string
+        type:
+          $ref: "#/components/schemas/ContentType"
+        finalScore:
+          type: number
+          format: double
+        publishedAt:
+          type: string
+          format: date-time
+        tags:
+          type: array
+          items:
+            type: string
+    Content:
+      type: object
+      required:
+        - id
+        - providerId
+        - externalId
+        - title
+        - description
+        - type
+        - publishedAt
+        - metrics
+        - score
+        - tags
+        - rawPayload
+      properties:
+        id:
+          type: string
+        providerId:
+          type: string
+        externalId:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        type:
+          $ref: "#/components/schemas/ContentType"
+        publishedAt:
+          type: string
+          format: date-time
+        metrics:
+          $ref: "#/components/schemas/ContentMetrics"
+        score:
+          $ref: "#/components/schemas/ContentScore"
+        tags:
+          type: array
+          items:
+            type: string
+        rawPayload:
+          type: string
+    ContentMetrics:
+      type: object
+      required:
+        - views
+        - likes
+        - readingTime
+        - reactions
+        - comments
+      properties:
+        views:
+          type: integer
+          format: int64
+        likes:
+          type: integer
+          format: int64
+        readingTime:
+          type: integer
+        reactions:
+          type: integer
+          format: int64
+        comments:
+          type: integer
+          format: int64
+    ContentScore:
+      type: object
+      required:
+        - base
+        - freshness
+        - interaction
+        - final
+        - scoredAt
+      properties:
+        base:
+          type: number
+          format: double
+        freshness:
+          type: number
+          format: double
+        interaction:
+          type: number
+          format: double
+        final:
+          type: number
+          format: double
+        scoredAt:
+          type: string
+          format: date-time
+    SyncSummary:
+      type: object
+      required:
+        - providerCount
+        - succeededProviders
+        - failedProviders
+        - totalItems
+        - succeededItems
+        - failedItems
+      properties:
+        providerCount:
+          type: integer
+        succeededProviders:
+          type: integer
+        failedProviders:
+          type: integer
+        totalItems:
+          type: integer
+        succeededItems:
+          type: integer
+        failedItems:
+          type: integer
+    SyncRun:
+      type: object
+      required:
+        - id
+        - providerId
+        - startedAt
+        - completedAt
+        - status
+        - totalItems
+        - succeededItems
+        - failedItems
+        - errorMessage
+      properties:
+        id:
+          type: string
+        providerId:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum:
+            - completed
+            - failed
+        totalItems:
+          type: integer
+        succeededItems:
+          type: integer
+        failedItems:
+          type: integer
+        errorMessage:
+          type: string
+    Health:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    Problem:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+    ContentType:
+      type: string
+      enum:
+        - video
+        - article
