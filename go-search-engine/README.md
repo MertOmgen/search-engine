@@ -48,17 +48,18 @@ docker run --rm -it `
   go run ./cmd/api
 ```
 
-Varsayilan Go API portu `8081`'dir. `.env.example` ayarlari
+Varsayilan Go API portu `8081`'dir. `.env.example` yalnizca ornek ayar
+dosyasidir; Go app bu dosyayi kendisi yuklemez. Runtime ayarlari export edilen
 `GO_SEARCH_ENGINE_PORT`, `GO_SEARCH_ENGINE_DATABASE_URL`,
 `GO_SEARCH_ENGINE_JSON_PROVIDER_URL` ve `GO_SEARCH_ENGINE_XML_PROVIDER_URL`
-ile override edilebilir.
+environment variable'larindan okunur.
 
 `main` migration calistirmadigi icin `/health` migration oncesi hazir sayilmaz.
 Endpoint PostgreSQL ping'inden sonra `go_providers`, `go_contents` ve
 `go_provider_sync_runs` tablolarini arar:
 
 ```powershell
-curl http://localhost:8081/health
+curl.exe http://localhost:8081/health
 ```
 
 ## API ornekleri
@@ -66,25 +67,25 @@ curl http://localhost:8081/health
 Once default mock provider'lari sync edin:
 
 ```powershell
-curl -X POST http://localhost:8081/api/providers/sync
+curl.exe -X POST http://localhost:8081/api/providers/sync
 ```
 
 Keyword search:
 
 ```powershell
-curl "http://localhost:8081/api/contents/search?q=travel&type=video&sortBy=relevance&sortDirection=desc&page=1&pageSize=10"
+curl.exe "http://localhost:8081/api/contents/search?q=travel&type=video&sortBy=relevance&sortDirection=desc&page=1&pageSize=10"
 ```
 
 Search cevabindaki `items[].id` degerini detail endpoint'ine verin:
 
 ```powershell
-curl "http://localhost:8081/api/contents/{contentId}"
+curl.exe "http://localhost:8081/api/contents/{contentId}"
 ```
 
 Sync audit kayitlari da okunabilir:
 
 ```powershell
-curl "http://localhost:8081/api/providers/sync-runs?limit=10"
+curl.exe "http://localhost:8081/api/providers/sync-runs?limit=10"
 ```
 
 `type=text`, .NET case-study terminolojisindeki text/article eslesmesi icin
@@ -107,6 +108,10 @@ trigram index tasarimi yeniden degerlendirilir; bu ogrenme portunda o redesign
 bilerek ertelenmistir.
 
 ## Paket okuma sirasi
+
+Go layout notu: `go.mod` module root'unu ve dependency versiyonlarini tanimlar;
+her klasor bir `package` olarak derlenir. Go toolchain `internal/` altindaki
+package'lari bu module agacinin disindan import etmeyi engeller.
 
 1. `cmd/api/main.go`: config, store, service, provider client ve HTTP router
    wiring'ini tek composition root'ta gorun.
