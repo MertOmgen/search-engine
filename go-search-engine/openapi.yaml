@@ -76,16 +76,21 @@ paths:
           $ref: "#/components/responses/InternalProblem"
   /health:
     get:
-      summary: Check API and database health
+      summary: Check API database readiness
+      description: Reports healthy only when the database responds and required Go schema tables exist.
       responses:
         "200":
-          description: Healthy
+          description: Database connection and required Go schema tables are ready
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Health"
         "500":
-          $ref: "#/components/responses/InternalProblem"
+          description: Database connection or required Go schema tables are not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Problem"
 components:
   parameters:
     SearchQuery:

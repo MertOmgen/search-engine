@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/MertOmgen/search-engine/go-search-engine/internal/cache"
@@ -18,6 +19,7 @@ import (
 	"github.com/MertOmgen/search-engine/go-search-engine/internal/providers"
 	"github.com/MertOmgen/search-engine/go-search-engine/internal/store/postgres"
 	contentsync "github.com/MertOmgen/search-engine/go-search-engine/internal/sync"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const (
@@ -26,7 +28,7 @@ const (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	if err := run(ctx); err != nil {
@@ -66,7 +68,9 @@ func run(ctx context.Context) error {
 	// that .NET developers usually see in Program.cs and DI setup.
 	contentService := content.NewService(store, searchCache)
 	syncService := contentsync.NewService(store, providerClients, defaultProviders, scorer, searchCache, now)
-	router := httpapi.NewRouter(contentService, syncService, store, pool.Ping)
+	router := httpapi.NewRouter(contentService, syncService, store, func(ctx context.Context) error {
+		return databaseReady(ctx, pool)
+	})
 
 	server := http.Server{
 		Addr:              ":" + cfg.Port,
@@ -97,4 +101,26 @@ func run(ctx context.Context) error {
 		}
 		return nil
 	}
+}
+
+func databaseReady(ctx context.Context, pool *pgxpool.Pool) error {
+	if err := pool.Ping(ctx); err != nil {
+		return err
+	}
+
+	var schemaReady bool
+	err := pool.QueryRow(ctx, `
+		SELECT
+			to_regclass('go_providers') IS NOT NULL
+			AND to_regclass('go_contents') IS NOT NULL
+			AND to_regclass('go_provider_sync_runs') IS NOT NULL
+	`).Scan(&schemaReady)
+	if err != nil {
+		return err
+	}
+	if !schemaReady {
+		return errors.New("required Go schema tables are missing")
+	}
+
+	return nil
 }
